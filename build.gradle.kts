@@ -1,3 +1,4 @@
+import org.gradle.api.internal.plugins.StartScriptTemplateBindingFactory.windows
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -30,13 +31,24 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "BuGeJiaGu"
+            packageName = "签名多渠道一条龙"
             packageVersion = "1.0.0"
+            // 转换工具 https://convertico.com/
+            windows {
+                iconFile.set(project.file("src/main/resources/icon/app_icon.ico"))
+            }
+            // 转换工具 https://cloudconvert.com/
+            macOS {
+                iconFile.set(project.file("src/main/resources/icon/app_icon.icns"))
+            }
+
+            linux {
+                iconFile.set(project.file("src/main/resources/icon/app_icon.png"))
+            }
         }
         
 
         buildTypes.release.proguard {
-            print("走到Release了")
             version.set("7.4.2")
             obfuscate.set(false)
             optimize.set(false)
