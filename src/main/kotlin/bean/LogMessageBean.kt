@@ -1,3 +1,11 @@
 package bean
 
-data class LogMessageBean(val timestamp: Long, val message: String)
+import kotlin.random.Random
+
+data class LogMessageBean(val message: String) {
+    val timestamp: Long
+        get() {
+            val res = Random.nextLong(-255L, 255L)
+            return System.currentTimeMillis() + res
+        }
+}

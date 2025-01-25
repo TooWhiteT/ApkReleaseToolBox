@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.onClick
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
@@ -78,22 +77,29 @@ fun ControlCenter(mainViewModel: MainViewModel) {
 
     val msgText = remember { mutableStateOf("") }
 
+    val taskState = mainViewModel.taskState.collectAsState()
+
     println("ControlCenter -> Composable")
     Column(Modifier.fillMaxSize()){
         Button(
             modifier = Modifier.fillMaxWidth(fraction = 0.4f).align(Alignment.CenterHorizontally),
             onClick = {
-                val check = mainViewModel.checkInfo()
-                if (check.first) {
-                    println("baseApkPath: ${mainViewModel.baseApkPath.value} | buildToolPath: ${mainViewModel.buildToolPath.value} | projectPath: ${mainViewModel.projectPath.value} | keyStrokePath: ${mainViewModel.keyStrokePath.value} | password: ${mainViewModel.keyPassword.value}")
-                    mainViewModel.insertMsg(LogMessageBean(System.currentTimeMillis(), "测试"))
+                if (taskState.value) {
+                    mainViewModel.stopTask()
                 } else {
-                    msgDialog.value = true
-                    msgText.value = check.second
+                    val check = mainViewModel.checkInfo()
+                    if (check.first) {
+                        println("baseApkPath: ${mainViewModel.baseApkPath.value} | buildToolPath: ${mainViewModel.buildToolPath.value} | projectPath: ${mainViewModel.projectPath.value} | keyStrokePath: ${mainViewModel.keyStrokePath.value} | password: ${mainViewModel.keyPassword.value}")
+//                    mainViewModel.insertMsg(LogMessageBean(System.currentTimeMillis(), "测试"))
+                        mainViewModel.startTask()
+                    } else {
+                        msgDialog.value = true
+                        msgText.value = check.second
+                    }
                 }
             }
         ) {
-            Text("开始")
+            Text(if (taskState.value) "停止" else "开始")
         }
         Button(
             modifier = Modifier.fillMaxWidth(fraction = 0.2f).align(Alignment.CenterHorizontally),
@@ -212,8 +218,8 @@ fun PathSettingTable(mainViewModel: MainViewModel) {
                 mainViewModel.updateBuildInfoByCopyApkPath(it)
             }
         }
-        PathRow("Build Tool路径", buildToolPath.value) {
-            ComposeWindow().openDirPicker {
+        PathRow("Apksigner脚本路径", buildToolPath.value) {
+            ComposeWindow().openFilePicker {
                 mainViewModel.updateBuildInfoByBuildToolPath(it)
             }
         }
