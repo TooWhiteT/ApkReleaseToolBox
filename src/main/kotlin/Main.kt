@@ -65,6 +65,8 @@ fun App() {
             PathSettingTable(mainViewModel)
 
             ControlCenter(mainViewModel)
+
+            mainViewModel.loadConfig()
         }
     }
 
@@ -89,7 +91,7 @@ fun ControlCenter(mainViewModel: MainViewModel) {
                 } else {
                     val check = mainViewModel.checkInfo()
                     if (check.first) {
-                        println("baseApkPath: ${mainViewModel.baseApkPath.value} | buildToolPath: ${mainViewModel.buildToolPath.value} | projectPath: ${mainViewModel.projectPath.value} | keyStrokePath: ${mainViewModel.keyStrokePath.value} | password: ${mainViewModel.keyPassword.value}")
+//                        println("baseApkPath: ${mainViewModel.baseApkPath.value} | buildToolPath: ${mainViewModel.buildToolPath.value} | projectPath: ${mainViewModel.projectPath.value} | keyStrokePath: ${mainViewModel.keyStrokePath.value} | password: ${mainViewModel.keyPassword.value}")
 //                    mainViewModel.insertMsg(LogMessageBean(System.currentTimeMillis(), "测试"))
                         mainViewModel.startTask()
                     } else {
@@ -204,27 +206,27 @@ fun PathSettingTable(mainViewModel: MainViewModel) {
 
     Column(Modifier.padding(horizontal = 5.dp, vertical = 5.dp).fillMaxWidth().wrapContentHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         PathRow("基准包路径", baseApkPath.value){
-            ComposeWindow().openFilePicker {
+            ComposeWindow().openFilePicker(currentDir = baseApkPath.value) {
                 mainViewModel.updateBuildInfoByBaseApkPath(it)
             }
         }
         PathRow("项目路径", projectPath.value) {
-            ComposeWindow().openDirPicker {
+            ComposeWindow().openDirPicker(currentDir = projectPath.value) {
                 mainViewModel.updateBuildInfoByProjectPath(it)
             }
         }
         PathRow("基准包Copy路径", copyApkPath.value) {
-            ComposeWindow().openDirPicker {
+            ComposeWindow().openDirPicker(currentDir = copyApkPath.value) {
                 mainViewModel.updateBuildInfoByCopyApkPath(it)
             }
         }
         PathRow("Apksigner脚本路径", buildToolPath.value) {
-            ComposeWindow().openFilePicker {
+            ComposeWindow().openFilePicker(currentDir = buildToolPath.value) {
                 mainViewModel.updateBuildInfoByBuildToolPath(it)
             }
         }
         PathRow("签名路径", keyStrokePath.value) {
-            ComposeWindow().openFilePicker {
+            ComposeWindow().openFilePicker(currentDir = keyStrokePath.value) {
                 mainViewModel.updateBuildInfoByKeyStrokePath(it)
             }
         }
@@ -242,7 +244,7 @@ fun PathSettingTable(mainViewModel: MainViewModel) {
                 leadingIcon = {
                     Text("KeyStroke Password:")
                 },
-                visualTransformation = PasswordVisualTransformation(),
+//                visualTransformation = PasswordVisualTransformation(),
             )
         }
     }

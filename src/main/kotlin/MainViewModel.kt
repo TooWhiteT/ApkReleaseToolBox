@@ -1,6 +1,7 @@
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import bean.BuildInfoBean
 import bean.LogMessageBean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -8,6 +9,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import utils.isMac
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -17,6 +19,10 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 class MainViewModel : ViewModel() {
+
+    private val MACOS_CONFIG_PATH = "/Users/Shared/.tool_config.json"
+
+    private val WINDOW_CONFIG_PATH = "C:\\Users\\.tool_config.json"
 
     private val _baseApkPath = MutableStateFlow("")
 
@@ -82,8 +88,39 @@ class MainViewModel : ViewModel() {
         return true to ""
     }
 
+    fun getConfigFile(): String = if (isMac()) MACOS_CONFIG_PATH else WINDOW_CONFIG_PATH
+
+    fun loadConfig() {
+        val config = readFile(getConfigFile())
+        val infoBean = Json.decodeFromString<BuildInfoBean>(config)
+        viewModelScope.launch(Dispatchers.IO) {
+            _baseApkPath.emit(infoBean.baseApkPath ?: "")
+            _copyApkPath.emit(infoBean.copyApkPath ?: "")
+            _projectPath.emit(infoBean.projectPath ?: "")
+            _buildToolPath.emit(infoBean.buildToolPath ?: "")
+            _keyStrokePath.emit(infoBean.keyStrokePath ?: "")
+            _keyPassword.emit(infoBean.keyPassword ?: "")
+        }
+    }
+
+    fun saveConfig() {
+        val config = BuildInfoBean()
+        config.baseApkPath = baseApkPath.value
+        config.copyApkPath = copyApkPath.value
+        config.projectPath = projectPath.value
+        config.buildToolPath = buildToolPath.value
+        config.keyStrokePath = keyStrokePath.value
+        config.keyPassword = keyPassword.value
+
+        val json = Json.encodeToString(config)
+        writeFile(getConfigFile(), json)
+    }
+
     fun startTask() {
         taskJob = viewModelScope.launch(Dispatchers.IO) {
+
+            saveConfig()
+
             _taskState.emit(true)
             var targetApk: String = ""
             // 1. 将基准包copy到对应目录下 并重名为app_base.apk
@@ -262,6 +299,24 @@ class MainViewModel : ViewModel() {
     fun updateBuildInfoByKeyPassword(keyPassword: String) {
         viewModelScope.launch(Dispatchers.IO) {
             _keyPassword.emit(keyPassword)
+        }
+    }
+
+    fun readFile(filePath: String): String {
+        val file = File(filePath)
+        if (file.exists()) {
+            return file.readText(Charsets.UTF_8)
+        } else {
+            file.createNewFile()
+            file.writeText("{}")
+            return file.readText(Charsets.UTF_8)
+        }
+    }
+
+    fun writeFile(filePath: String, content: String) {
+        val file = File(filePath)
+        if (file.exists()) {
+            file.writeText(content, Charsets.UTF_8)
         }
     }
 }
