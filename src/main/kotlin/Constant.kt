@@ -5,13 +5,13 @@ import utils.isMac
  */
 object Constant {
 
-    val SignConfigFileName: String = ".sign_config.json"
+    private val SignConfigFileName: String = ".sign_config.json"
 
-    val VasDollyConfigFileName: String = ".vasdolly_config.json"
+    private val VasDollyConfigFileName: String = ".vasdolly_config.json"
 
-    val MACOS_CONFIG_PATH: String = "/Users/Shared/"
+    private val MACOS_CONFIG_PATH: String = "/Users/Shared/"
 
-    val WINDOW_CONFIG_PATH: String = "C:\\Users\\"
+    private val WINDOW_CONFIG_PATH: String = "C:\\Users\\"
 
     val signConfigFilePath: String
         private set

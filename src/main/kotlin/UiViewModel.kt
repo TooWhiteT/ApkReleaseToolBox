@@ -1,12 +1,17 @@
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import bean.BuildInfoBean
 import bean.LogMessageBean
+import bean.SignConfigBean
+import bean.VasDollyConfigBean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import java.io.File
 
 class UiViewModel : ViewModel() {
 
@@ -94,8 +99,68 @@ class UiViewModel : ViewModel() {
     // endregion
 
     // region 多渠道信息
-    
+    private val _isMultiThreaded = MutableStateFlow<Boolean>(false)
+    val isMultiThreaded: StateFlow<Boolean> = _isMultiThreaded
 
+    private val _isFastMode = MutableStateFlow(false)
+    val isFastMode: StateFlow<Boolean> = _isFastMode
+
+    private val _channelFilePath = MutableStateFlow("")
+    val channelFilePath: StateFlow<String> = _channelFilePath
+
+    private val _channelArrays = MutableStateFlow<MutableList<String>>(mutableListOf())
+    val channelArrays: StateFlow<MutableList<String>> = _channelArrays
+
+    private val _singleChannelName = MutableStateFlow("")
+    val singleChannelName: StateFlow<String> = _singleChannelName
+
+    private val _mode = MutableStateFlow(0)
+    val mode: StateFlow<Int> = _mode
+
+    private val _baseApkPath = MutableStateFlow("")
+    val baseApkPath: StateFlow<String> = _baseApkPath
+
+    fun upBaseApkPath(baseApkPath: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _baseApkPath.emit(baseApkPath)
+        }
+    }
+
+    fun upMode(mode: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _mode.emit(mode)
+        }
+    }
+
+    fun upSingleChannel(path: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _singleChannelName.emit(path)
+        }
+    }
+
+    fun upChannels(list: MutableList<String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _channelArrays.emit(list)
+        }
+    }
+
+    fun upChannelFilePath(path: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _singleChannelName.emit(path)
+        }
+    }
+
+    fun upFastMode(flag: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _isFastMode.emit(flag)
+        }
+    }
+
+    fun upMultiThreaded(flag: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _isMultiThreaded.emit(flag)
+        }
+    }
     // endregion
 
     // region 日志信息 命令行执行信息
@@ -116,6 +181,88 @@ class UiViewModel : ViewModel() {
     fun clearMsg() {
         _logMsg.clear()
     }
-    // endregion reg
+    // endregion
+
+    // region 配置读写
+    fun loadSignConfig() {
+        val config = readFile(Constant.signConfigFilePath)
+        val infoBean = Json.decodeFromString<SignConfigBean>(config)
+        viewModelScope.launch(Dispatchers.IO) {
+            _signTargetApkPath.emit(infoBean.signTargetApkPath ?: "")
+            _keyStrokeFilePath.emit(infoBean.keyStrokeFilePath ?: "")
+            _strokePassword.emit(infoBean.strokePassword ?: "")
+            _keyAlias.emit(infoBean.keyAlias ?: "")
+            _keyPassword.emit(infoBean.keyPassword ?: "")
+            _signV1State.emit(infoBean.isV1Sign)
+            _signV2State.emit(infoBean.isV2Sign)
+            _signV3State.emit(infoBean.isV3Sign)
+            _signV4State.emit(infoBean.isV4Sign)
+        }
+    }
+
+    fun loadVasDollyConfig() {
+        val config = readFile(Constant.vasDollyConfigFilePath)
+        val infoBean = Json.decodeFromString<VasDollyConfigBean>(config)
+        viewModelScope.launch(Dispatchers.IO) {
+            _baseApkPath.emit(infoBean.baseApkPath ?: "")
+            _mode.emit(infoBean.mode)
+            _singleChannelName.emit(infoBean.singleChannelName ?: "")
+            _channelArrays.emit(infoBean.channelArrays?.toMutableList() ?: mutableListOf())
+            _channelFilePath.emit(infoBean.channelFilePath ?: "")
+            _isFastMode.emit(infoBean.isFastMode)
+            _isMultiThreaded.emit(infoBean.isMultiThreaded)
+        }
+    }
+
+    fun saveSignConfig() {
+        val config = SignConfigBean()
+
+        config.isV1Sign = signV1State.value
+        config.isV2Sign = signV2State.value
+        config.isV3Sign = signV3State.value
+        config.isV4Sign = signV4State.value
+        config.signTargetApkPath = _signTargetApkPath.value
+        config.keyStrokeFilePath = _keyStrokeFilePath.value
+        config.keyAlias = _keyAlias.value
+        config.keyPassword = _keyPassword.value
+        config.strokePassword = _strokePassword.value
+
+        val json = Json.encodeToString(config)
+        writeFile(Constant.signConfigFilePath, json)
+    }
+
+    fun saveVasDollyConfig() {
+        val config = VasDollyConfigBean()
+
+        config.baseApkPath = _baseApkPath.value
+        config.mode = _mode.value
+        config.singleChannelName = _singleChannelName.value
+        config.channelArrays = _channelArrays.value
+        config.channelFilePath = _channelFilePath.value
+        config.isFastMode = _isFastMode.value
+        config.isMultiThreaded = _isMultiThreaded.value
+
+        val json = Json.encodeToString(config)
+        writeFile(Constant.vasDollyConfigFilePath, json)
+    }
+
+    fun readFile(filePath: String): String {
+        val file = File(filePath)
+        if (file.exists()) {
+            return file.readText(Charsets.UTF_8)
+        } else {
+            file.createNewFile()
+            file.writeText("{}")
+            return file.readText(Charsets.UTF_8)
+        }
+    }
+
+    fun writeFile(filePath: String, content: String) {
+        val file = File(filePath)
+        if (file.exists()) {
+            file.writeText(content, Charsets.UTF_8)
+        }
+    }
+    // endregion
 
 }
