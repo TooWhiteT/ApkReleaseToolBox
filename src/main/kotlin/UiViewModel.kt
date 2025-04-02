@@ -1,7 +1,6 @@
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import bean.BuildInfoBean
 import bean.LogMessageBean
 import bean.SignConfigBean
 import bean.VasDollyConfigBean
@@ -262,6 +261,51 @@ class UiViewModel : ViewModel() {
         if (file.exists()) {
             file.writeText(content, Charsets.UTF_8)
         }
+    }
+    // endregion
+
+    // region 检查表单
+    fun checkSignInfo(): Pair<Boolean, String> {
+        if (signTargetApkPath.value.isEmpty()) {
+            return false to "签名包路径不能为空"
+        }
+        if (keyStrokeFilePath.value.isEmpty()) {
+            return false to "keyStrokeFile路径不能为空"
+        }
+        if (strokePassword.value.isEmpty()) {
+            return false to "keyStrokePassword不能为空"
+        }
+        if (keyAlias.value.isEmpty()) {
+            return false to "keyAlias不能为空"
+        }
+        if (keyPassword.value.isEmpty()) {
+            return false to "keyPassword不能为空"
+        }
+        return true to ""
+    }
+
+    fun checkVasDollyInfo(): Pair<Boolean, String> {
+        if (baseApkPath.value.isEmpty()) {
+            return false to "基准包路径不能为空"
+        }
+        when (mode.value) {
+            0 -> {
+                if (singleChannelName.value.isEmpty()) {
+                    return false to "渠道名不能为空"
+                }
+            }
+            1 -> {
+                if (channelArrays.value.isEmpty()) {
+                    return false to "渠道名不能为空"
+                }
+            }
+            2 -> {
+                if (channelFilePath.value.isEmpty()) {
+                    return false to "渠道名文件不能为空"
+                }
+            }
+        }
+        return true to ""
     }
     // endregion
 
