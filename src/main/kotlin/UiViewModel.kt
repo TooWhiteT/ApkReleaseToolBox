@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import bean.LogMessageBean
 import bean.SignConfigBean
 import bean.VasDollyConfigBean
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -405,11 +406,151 @@ class UiViewModel : ViewModel() {
         }
     }
 
-    private suspend fun signTask() {
+    private suspend fun CoroutineScope.signTask() {
+        var targetApk = signTargetApkPath.value
+        // copy 源apk 进行签名
+        val copyRes = async(Dispatchers.IO) {
+            try {
+                val sourceFile = File(signTargetApkPath.value)
+                val targetFile = File(sourceFile.parent, "app_sign_${System.currentTimeMillis()}.apk")
 
+                targetApk = targetFile.absolutePath
+
+                val totalBytes = sourceFile.length() // 获取文件总大小
+                var copiedBytes: Long = 0
+                val bufferSize = 8192 // 缓冲区大小
+                val buffer = ByteArray(bufferSize)
+
+                FileInputStream(sourceFile).use { fis ->
+                    BufferedInputStream(fis).use { bis ->
+                        FileOutputStream(targetFile).use { fos ->
+                            BufferedOutputStream(fos).use { bos ->
+                                var bytesRead: Int
+                                while (bis.read(buffer).also { bytesRead = it } != -1) {
+                                    bos.write(buffer, 0, bytesRead)
+                                    copiedBytes += bytesRead
+                                }
+                            }
+                        }
+                    }
+                }
+
+                insertMsg(LogMessageBean(message = "copy 文件大小:$totalBytes"))
+                return@async true
+            } catch (e: IOException) {
+                e.printStackTrace()
+                insertMsg(LogMessageBean(message = "copy Error: ${e.message}"))
+                return@async false
+            }
+        }.await()
+
+        if (copyRes) {
+            insertMsg(LogMessageBean(message = "备份APK over"))
+
+            val signRes = async(Dispatchers.IO) {
+                try {
+                    // 构建 apksigner 命令
+                    val command = listOf(
+                        signShellPath.value, "sign",
+                        "--ks", keyStrokeFilePath.value,
+                        "--ks-key-alias", keyAlias.value,
+                        "--ks-pass", "pass:${strokePassword.value}",
+                        "--key-pass", "pass:${keyPassword.value}",
+                        "--v1-signing-enabled", if (signV1State.value) "true" else "false",
+                        "--v2-signing-enabled", if (signV2State.value) "true" else "false",
+                        "--v3-signing-enabled", if (signV3State.value) "true" else "false",
+                        "--v4-signing-enabled", if (signV4State.value) "true" else "false",
+                        targetApk
+                    )
+
+                    // 使用 ProcessBuilder 执行命令
+                    val processBuilder = ProcessBuilder(command)
+
+                    println("SignTask CMD:${processBuilder.command().joinToString(" ")}")
+
+                    // 合并标准错误和标准输出
+                    processBuilder.redirectErrorStream(true)
+
+                    val process = processBuilder.start()
+                    // 读取命令输出
+                    val output = process.inputStream.bufferedReader().use { it.readText() }
+                    insertMsg(LogMessageBean(message = "签名输出${output}"))
+                    // 等待命令执行完成
+                    val exitCode = process.waitFor()
+                    if (exitCode == 0) {
+                        insertMsg(LogMessageBean(message = "APK 签名成功！"))
+                        return@async true
+                    } else {
+                        insertMsg(LogMessageBean(message = "APK 签名失败！错误代码：$exitCode"))
+                        return@async false
+                    }
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                    insertMsg(LogMessageBean(message = "sign Error: ${e.message}"))
+                    return@async false
+                }
+            }.await()
+
+            // 验证签名
+            if (signRes) {
+                insertMsg(LogMessageBean(message = "签名APK over"))
+
+                val verifyRes = async(Dispatchers.IO) {
+                    try {
+                        // 构建 apksigner 命令
+                        val command = listOf(
+                            signShellPath.value, "verify",
+                            "-v",
+                            "--print-certs",
+                            targetApk
+                        )
+                        // 使用 ProcessBuilder 执行命令
+                        val processBuilder = ProcessBuilder(command)
+
+                        println("SignTask CMD:${processBuilder.command().joinToString(" ")}")
+
+                        // 合并标准错误和标准输出
+                        processBuilder.redirectErrorStream(true)
+
+                        val process = processBuilder.start()
+                        // 读取命令输出
+                        val output = process.inputStream.bufferedReader().use { it.readText() }
+                        insertMsg(LogMessageBean(message = "验证输出${output}"))
+                        // 等待命令执行完成
+                        val exitCode = process.waitFor()
+                        if (exitCode == 0) {
+                            insertMsg(LogMessageBean(message = "APK 验证成功！"))
+                            return@async true
+                        } else {
+                            insertMsg(LogMessageBean(message = "APK 验证失败！错误代码：$exitCode"))
+                            return@async false
+                        }
+                    } catch (e: IOException) {
+                        e.printStackTrace()
+                        insertMsg(LogMessageBean(message = "sign verify Error: ${e.message}"))
+                        return@async false
+                    }
+                }.await()
+
+                if (verifyRes) {
+                    insertMsg(LogMessageBean(message = "APK验证完成"))
+                } else {
+                    insertMsg(LogMessageBean(message = "APK验证失败"))
+                    stopTask()
+                }
+            } else {
+                insertMsg(LogMessageBean(message = "签名失败 ！！！"))
+                stopTask()
+            }
+        } else {
+            insertMsg(LogMessageBean(message = "Copy失败 ！！！"))
+            stopTask()
+        }
+        insertMsg(LogMessageBean(message = "完成！！！！！"))
+        stopTask()
     }
 
-    private suspend fun vasDollyTask() {
+    private suspend fun CoroutineScope.vasDollyTask() {
 
     }
     // endregion
