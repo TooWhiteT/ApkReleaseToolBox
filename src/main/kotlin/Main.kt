@@ -535,7 +535,7 @@ fun main() = application {
     Window(
         onCloseRequest = ::exitApplication,
         state = windowState,
-        title = "签名多渠道一条龙",
+        title = "签名渠道一条龙",
         icon = icon
     ) {
         App()

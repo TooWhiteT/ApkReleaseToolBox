@@ -33,7 +33,7 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "一条龙"
+            packageName = "签名渠道一条龙"
             packageVersion = "1.0.2"
             // 转换工具 https://convertico.com/
             windows {
