@@ -634,6 +634,126 @@ class UiViewModel : ViewModel() {
         insertMsg(LogMessageBean(message = "多渠道生成Task 执行完毕"))
         stopTask()
     }
+
+    fun getApkVerifyInfo() {
+        if (baseApkPath.value.isEmpty() || vasDollyJarPath.value.isEmpty()) {
+            insertMsg(LogMessageBean(message = "基准包 或 VasDolly Jar 不能为空"))
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _taskState.emit(true)
+            async(Dispatchers.IO) {
+                try {
+                    val command = listOf<String>(
+                        "java",
+                        "-jar",
+                        vasDollyJarPath.value,
+                        "get",
+                        "-s",
+                        baseApkPath.value
+                    )
+                    // 使用 ProcessBuilder 执行命令
+                    val processBuilder = ProcessBuilder(command)
+
+                    println("VasDollyTask CMD:${processBuilder.command().joinToString(" ")}")
+
+                    // 合并标准错误和标准输出
+                    processBuilder.redirectErrorStream(true)
+
+                    val process = processBuilder.start()
+                    // 读取命令输出
+                    val output = process.inputStream.bufferedReader().use { it.readText() }
+                    insertMsg(LogMessageBean(message = "VasDolly输出${output}"))
+                    // 等待命令执行完成
+                    val exitCode = process.waitFor()
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                    _taskState.emit(false)
+                }
+            }.await()
+            _taskState.emit(false)
+        }
+    }
+
+    fun removeApkChannel() {
+        if (baseApkPath.value.isEmpty() || vasDollyJarPath.value.isEmpty()) {
+            insertMsg(LogMessageBean(message = "基准包 或 VasDolly Jar 不能为空"))
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _taskState.emit(true)
+            async(Dispatchers.IO) {
+                try {
+                    val command = listOf<String>(
+                        "java",
+                        "-jar",
+                        vasDollyJarPath.value,
+                        "remove",
+                        "-c",
+                        baseApkPath.value
+                    )
+                    // 使用 ProcessBuilder 执行命令
+                    val processBuilder = ProcessBuilder(command)
+
+                    println("VasDollyTask CMD:${processBuilder.command().joinToString(" ")}")
+
+                    // 合并标准错误和标准输出
+                    processBuilder.redirectErrorStream(true)
+
+                    val process = processBuilder.start()
+                    // 读取命令输出
+                    val output = process.inputStream.bufferedReader().use { it.readText() }
+                    insertMsg(LogMessageBean(message = "VasDolly输出${output}"))
+                    // 等待命令执行完成
+                    val exitCode = process.waitFor()
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                    _taskState.emit(false)
+                }
+            }.await()
+            _taskState.emit(false)
+        }
+    }
+
+    fun getApkChannelInfo() {
+        if (baseApkPath.value.isEmpty() || vasDollyJarPath.value.isEmpty()) {
+            insertMsg(LogMessageBean(message = "基准包 或 VasDolly Jar 不能为空"))
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _taskState.emit(true)
+            async(Dispatchers.IO) {
+                try {
+                    val command = listOf<String>(
+                        "java",
+                        "-jar",
+                        vasDollyJarPath.value,
+                        "get",
+                        "-c",
+                        baseApkPath.value
+                    )
+                    // 使用 ProcessBuilder 执行命令
+                    val processBuilder = ProcessBuilder(command)
+
+                    println("VasDollyTask CMD:${processBuilder.command().joinToString(" ")}")
+
+                    // 合并标准错误和标准输出
+                    processBuilder.redirectErrorStream(true)
+
+                    val process = processBuilder.start()
+                    // 读取命令输出
+                    val output = process.inputStream.bufferedReader().use { it.readText() }
+                    insertMsg(LogMessageBean(message = "VasDolly输出${output}"))
+                    // 等待命令执行完成
+                    val exitCode = process.waitFor()
+                } catch (e: IOException) {
+                    e.printStackTrace()
+                    _taskState.emit(false)
+                }
+            }.await()
+            _taskState.emit(false)
+        }
+    }
     // endregion
 
 }

@@ -235,6 +235,19 @@ fun VasDollyContainer(viewModel: UiViewModel) {
                 viewModel.upVasDollyJarPath(it)
             }
         }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Button(onClick = { viewModel.getApkChannelInfo() }) {
+                Text("获取APK渠道信息")
+            }
+            Button(onClick = { viewModel.removeApkChannel() }) {
+                Text("删除APK渠道")
+            }
+            Button(onClick = { viewModel.getApkVerifyInfo() }) {
+                Text("获取APK签名方式")
+            }
+        }
+
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically){
                 Text("单渠道")
