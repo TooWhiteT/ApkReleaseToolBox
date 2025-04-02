@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
+import androidx.compose.material.Checkbox
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
@@ -34,7 +35,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,31 +55,307 @@ import utils.openFilePicker
 @Preview
 fun App() {
 
-    val mainViewModel: MainViewModel = ViewModelProvider.create(ViewModelStore(), ViewModelProvider.NewInstanceFactory())[MainViewModel::class]
+    val uiViewModel: UiViewModel = ViewModelProvider.create(ViewModelStore(), ViewModelProvider.NewInstanceFactory())[UiViewModel::class]
 
     println("App -> Composable")
 
     MaterialTheme {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Top) {
 
-            PathSettingTable(mainViewModel)
+            uiViewModel.loadSignConfig()
+            uiViewModel.loadVasDollyConfig()
 
-            ControlCenter(mainViewModel)
+            TopBar(uiViewModel)
 
-            mainViewModel.loadConfig()
+            Content(uiViewModel)
+
+            ControlCenter(uiViewModel)
         }
     }
 
 }
 
 @Composable
-fun ControlCenter(mainViewModel: MainViewModel) {
+fun TopBar(viewModel: UiViewModel) {
+
+    val currentPos = viewModel.tabIndex.collectAsState()
+
+    Row(Modifier.fillMaxWidth().height(50.dp)){
+        Button(
+            modifier = Modifier.fillMaxSize().weight(1f),
+            onClick = {
+                viewModel.updateTabIndex(0)
+            },
+            shape = RoundedCornerShape(if (currentPos.value == 0) 30.dp else 0.dp),
+            colors = ButtonDefaults.buttonColors(backgroundColor = if (currentPos.value == 0) Color.White else Color.Transparent, contentColor = if (currentPos.value == 0) MaterialTheme.colors.primary else Color.Gray)
+        ) {
+            Text("Apk签名")
+        }
+        Button(
+            modifier = Modifier.fillMaxSize().weight(1f),
+            onClick = {
+                viewModel.updateTabIndex(1)
+            },
+            shape = RoundedCornerShape(if (currentPos.value == 1) 30.dp else 0.dp),
+            colors = ButtonDefaults.buttonColors(backgroundColor = if (currentPos.value == 1) Color.White else Color.Transparent , contentColor = if (currentPos.value == 1) MaterialTheme.colors.primary else Color.Gray),
+        ) {
+            Text("VasDolly渠道生成")
+        }
+    }
+}
+
+@Composable
+fun Content(viewModel: UiViewModel) {
+    val currentPos = viewModel.tabIndex.collectAsState()
+    if (currentPos.value == 0) {
+        SignContainer(viewModel)
+    } else {
+        VasDollyContainer(viewModel)
+    }
+}
+
+@Composable
+fun SignContainer(viewModel: UiViewModel) {
+
+    val v1Sign = viewModel.signV1State.collectAsState()
+    val v2Sign = viewModel.signV2State.collectAsState()
+    val v3Sign = viewModel.signV3State.collectAsState()
+    val v4Sign = viewModel.signV4State.collectAsState()
+
+    val signTargetApkPath = viewModel.signTargetApkPath.collectAsState()
+    val keyStrokeFilePath = viewModel.keyStrokeFilePath.collectAsState()
+    val strokePassword = viewModel.strokePassword.collectAsState()
+    val keyAlias = viewModel.keyAlias.collectAsState()
+    val keyPassword = viewModel.keyPassword.collectAsState()
+    val signShellPath = viewModel.signShellPath.collectAsState()
+
+    Column(
+        Modifier.padding(horizontal = 5.dp, vertical = 5.dp).fillMaxWidth().wrapContentHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        PathRow("签名脚本", signShellPath.value) {
+            ComposeWindow().openFilePicker(currentDir = signShellPath.value) {
+                viewModel.upSignShellPath(it)
+            }
+        }
+        PathRow("Apk路径", signTargetApkPath.value) {
+            ComposeWindow().openFilePicker(currentDir = signTargetApkPath.value) {
+                viewModel.upSignTargetApkPath(it)
+            }
+        }
+        PathRow("KeyStrokeFile路径", keyStrokeFilePath.value){
+            ComposeWindow().openFilePicker(currentDir = keyStrokeFilePath.value) {
+                viewModel.upKeyStrokeFilePath(it)
+            }
+        }
+        EditRow("StrokePassword", strokePassword.value) {
+            viewModel.upStrokePassword(it)
+        }
+        EditRow("KeyAlias", keyAlias.value) {
+            viewModel.upKeyAlias(it)
+        }
+        EditRow("KeyPassword", keyPassword.value) {
+            viewModel.upKeyPassword(it)
+        }
+        Spacer(Modifier.height(5.dp))
+        Text("签名版本:")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically){
+                Text("V1:")
+                Checkbox(
+                    checked = v1Sign.value,
+                    onCheckedChange = {
+                        println("V1Sign: $it")
+                        viewModel.upSignV1State(it)
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically){
+                Text("V2:")
+                Checkbox(
+                    checked = v2Sign.value,
+                    onCheckedChange = {
+                        println("V2Sign: $it")
+                        viewModel.upSignV2State(it)
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically){
+                Text("V3:")
+                Checkbox(
+                    checked = v3Sign.value,
+                    onCheckedChange = {
+                        println("V3Sign: $it")
+                        viewModel.upSignV3State(it)
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("V4:")
+                Checkbox(
+                    checked = v4Sign.value,
+                    onCheckedChange = {
+                        println("V4Sign: $it")
+                        viewModel.upSignV4State(it)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun VasDollyContainer(viewModel: UiViewModel) {
+
+    val fastMode = viewModel.isFastMode.collectAsState()
+    val multiThread = viewModel.isMultiThreaded.collectAsState()
+
+    val baseApkPath = viewModel.baseApkPath.collectAsState()
+    val vasDollyJarPath = viewModel.vasDollyJarPath.collectAsState()
+    val mode = viewModel.mode.collectAsState()
+
+    val singleChannelName = viewModel.singleChannelName.collectAsState()
+    val channelArrays = viewModel.channelArrays.collectAsState()
+    val channelFilePath = viewModel.channelFilePath.collectAsState()
+    val checkChannels = viewModel.checkChannels.collectAsState()
+
+    Column(
+        Modifier.padding(horizontal = 5.dp, vertical = 5.dp).fillMaxWidth().wrapContentHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        PathRow("基准包路径", baseApkPath.value) {
+            ComposeWindow().openFilePicker(currentDir = baseApkPath.value) {
+                viewModel.upBaseApkPath(it)
+            }
+        }
+        PathRow("VallDollyJar包", vasDollyJarPath.value) {
+            ComposeWindow().openFilePicker(currentDir = vasDollyJarPath.value) {
+                viewModel.upVasDollyJarPath(it)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically){
+                Text("单渠道")
+                Checkbox(
+                    checked = mode.value == 0,
+                    onCheckedChange = {
+                        viewModel.upMode(0)
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically){
+                Text("自定义多渠道")
+                Checkbox(
+                    checked = mode.value == 1,
+                    onCheckedChange = {
+                        viewModel.upMode(1)
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically){
+                Text("自定义多渠道-文件")
+                Checkbox(
+                    checked = mode.value == 2,
+                    onCheckedChange = {
+                        viewModel.upMode(2)
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically){
+                Text("多渠道-勾选")
+                Checkbox(
+                    checked = mode.value == 3,
+                    onCheckedChange = {
+                        viewModel.upMode(3)
+                    }
+                )
+            }
+        }
+
+        when (mode.value) {
+            1 -> {
+                EditRow("自定义渠道(多个渠道用,分隔)", channelArrays.value.joinToString(",")) {
+                    viewModel.upChannels(it.split(",").toMutableList())
+                }
+            }
+            2 -> {
+                PathRow("自定义渠道文件", channelFilePath.value) {
+                    ComposeWindow().openFilePicker(currentDir = channelFilePath.value) {
+                        viewModel.upChannelFilePath(it)
+                    }
+                }
+            }
+            3 -> {
+                Text("待开发", color = Color.Red)
+            }
+            else -> {
+                EditRow("渠道名", singleChannelName.value) {
+                    viewModel.upSingleChannel(it)
+                }
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically){
+            Text("FastMode:")
+            Checkbox(
+                checked = fastMode.value,
+                onCheckedChange = {
+                    println("FastMode: $it")
+                    viewModel.upFastMode(it)
+                }
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically){
+            Text("多线程支持:")
+            Checkbox(
+                checked = multiThread.value,
+                onCheckedChange = {
+                    println("MultiThreaded: $it")
+                    viewModel.upMultiThreaded(it)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun VasDollyForm(viewModel: UiViewModel) {
+    val mode = viewModel.mode.collectAsState()
+    val singleChannelName = viewModel.singleChannelName.collectAsState()
+    val channelArrays = viewModel.channelArrays.collectAsState()
+    val channelFilePath = viewModel.channelFilePath.collectAsState()
+
+    when (mode.value) {
+        1 -> {
+            EditRow("自定义渠道(多个渠道用,分隔)", channelArrays.value.joinToString(",")) {
+                viewModel.upChannels(it.split(",").toMutableList())
+            }
+        }
+        2 -> {
+            PathRow("自定义渠道文件", channelFilePath.value) {
+                ComposeWindow().openFilePicker(currentDir = channelFilePath.value) {
+                    viewModel.upChannelFilePath(it)
+                }
+            }
+        }
+        else -> {
+            EditRow("渠道名", singleChannelName.value) {
+                viewModel.upSingleChannel(it)
+            }
+        }
+    }
+}
+
+@Composable
+fun ControlCenter(viewModel: UiViewModel) {
 
     val msgDialog = remember { mutableStateOf(false) }
 
     val msgText = remember { mutableStateOf("") }
 
-    val taskState = mainViewModel.taskState.collectAsState()
+    val taskState = viewModel.taskState.collectAsState()
 
     println("ControlCenter -> Composable")
     Column(Modifier.fillMaxSize()){
@@ -87,13 +363,11 @@ fun ControlCenter(mainViewModel: MainViewModel) {
             modifier = Modifier.fillMaxWidth(fraction = 0.4f).align(Alignment.CenterHorizontally),
             onClick = {
                 if (taskState.value) {
-                    mainViewModel.stopTask()
+                    viewModel.stopTask()
                 } else {
-                    val check = mainViewModel.checkInfo()
+                    val check = viewModel.checkInfo()
                     if (check.first) {
-//                        println("baseApkPath: ${mainViewModel.baseApkPath.value} | buildToolPath: ${mainViewModel.buildToolPath.value} | projectPath: ${mainViewModel.projectPath.value} | keyStrokePath: ${mainViewModel.keyStrokePath.value} | password: ${mainViewModel.keyPassword.value}")
-//                    mainViewModel.insertMsg(LogMessageBean(System.currentTimeMillis(), "测试"))
-                        mainViewModel.startTask()
+                        viewModel.startTask()
                     } else {
                         msgDialog.value = true
                         msgText.value = check.second
@@ -106,12 +380,12 @@ fun ControlCenter(mainViewModel: MainViewModel) {
         Button(
             modifier = Modifier.fillMaxWidth(fraction = 0.2f).align(Alignment.CenterHorizontally),
             onClick = {
-                mainViewModel.clearMsg()
+                viewModel.clearMsg()
             }
         ) {
             Text("清除日志", textAlign = TextAlign.Center)
         }
-        ConsoleList(mainViewModel.logMsg)
+        ConsoleList(viewModel.logMsg)
     }
 
     // 弹出框
@@ -192,6 +466,71 @@ fun ConsoleList(list: List<LogMessageBean>) {
 }
 
 @Composable
+fun PathRow(title: String, path: String, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().wrapContentHeight(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
+        Button(onClick = click) {
+            Text("选择")
+        }
+        Spacer(modifier = Modifier.width(15.dp))
+        Text("$title: ", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(path, modifier = Modifier.weight(1f), textAlign = TextAlign.Justify)
+    }
+}
+
+@Composable
+fun EditRow(title: String, value: String, onValueChange: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start) {
+        TextField(
+            value = value,
+            onValueChange = {
+                onValueChange(it)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = Color.Transparent,
+            ),
+            singleLine = true,
+            leadingIcon = {
+                Text("$title:")
+            },
+        )
+    }
+}
+
+@Composable
+fun LogRow(title: String, text: String) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(title)
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(text)
+    }
+}
+
+fun main() = application {
+    // 应用标识
+    val icon = painterResource("images/icon.png")
+    // 默认窗口大小
+    val windowState = remember { WindowState(width = 1000.dp, height = 1000.dp, position = WindowPosition(Alignment.Center)) }
+
+    Tray(
+        icon = icon,
+        menu = {
+            Item("Exit Tool", onClick = ::exitApplication)
+        }
+    )
+
+    Window(
+        onCloseRequest = ::exitApplication,
+        state = windowState,
+        title = "签名多渠道一条龙",
+        icon = icon
+    ) {
+        App()
+    }
+}
+
+@Deprecated(message = "版本废弃", level = DeprecationLevel.ERROR)
+@Composable
 fun PathSettingTable(mainViewModel: MainViewModel) {
 
     println("PathSettingTable -> Composable")
@@ -247,49 +586,5 @@ fun PathSettingTable(mainViewModel: MainViewModel) {
 //                visualTransformation = PasswordVisualTransformation(),
             )
         }
-    }
-}
-
-@Composable
-fun PathRow(title: String, path: String, click: () -> Unit) {
-    Row(Modifier.fillMaxWidth().wrapContentHeight(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
-        Button(onClick = click) {
-            Text("选择")
-        }
-        Spacer(modifier = Modifier.width(15.dp))
-        Text("$title: ", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(path, modifier = Modifier.weight(1f), textAlign = TextAlign.Justify)
-    }
-}
-
-@Composable
-fun LogRow(title: String, text: String) {
-    Column(Modifier.fillMaxWidth()) {
-        Text(title)
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(text)
-    }
-}
-
-fun main() = application {
-    // 应用标识
-    val icon = painterResource("images/icon.png")
-    // 默认窗口大小
-    val windowState = remember { WindowState(width = 1000.dp, height = 1000.dp, position = WindowPosition(Alignment.Center)) }
-
-    Tray(
-        icon = icon,
-        menu = {
-            Item("Exit Tool", onClick = ::exitApplication)
-        }
-    )
-
-    Window(
-        onCloseRequest = ::exitApplication,
-        state = windowState,
-        title = "签名多渠道一条龙",
-        icon = icon
-    ) {
-        App()
     }
 }

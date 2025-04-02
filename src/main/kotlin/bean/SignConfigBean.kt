@@ -12,6 +12,11 @@ data class SignConfigBean(
     var signTargetApkPath: String? = null,
 
     /**
+     * 签名脚本路径
+     */
+    var signShellPath: String? = null,
+
+    /**
      * keyStroke 文件路径
      */
     var keyStrokeFilePath: String? = null,

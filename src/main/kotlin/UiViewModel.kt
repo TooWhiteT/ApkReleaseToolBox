@@ -6,17 +6,36 @@ import bean.SignConfigBean
 import bean.VasDollyConfigBean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import utils.isMac
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
 
 class UiViewModel : ViewModel() {
+
+    private val _tabIndex = MutableStateFlow(0)
+    val tabIndex: StateFlow<Int> = _tabIndex
+
+    fun updateTabIndex(index: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _tabIndex.emit(index)
+        }
+    }
 
     // region 签名相关
     private val _signTargetApkPath = MutableStateFlow("")
     val signTargetApkPath: StateFlow<String> = _signTargetApkPath
+
+    private val _signShellPath = MutableStateFlow("")
+    val signShellPath: StateFlow<String> = _signShellPath
 
     private val _keyStrokeFilePath = MutableStateFlow("")
     val keyStrokeFilePath: StateFlow<String> = _keyStrokeFilePath
@@ -45,6 +64,12 @@ class UiViewModel : ViewModel() {
     fun upSignTargetApkPath(path: String) {
         viewModelScope.launch(Dispatchers.IO) {
             _signTargetApkPath.emit(path)
+        }
+    }
+
+    fun upSignShellPath(path: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _signShellPath.emit(path)
         }
     }
 
@@ -110,6 +135,9 @@ class UiViewModel : ViewModel() {
     private val _channelArrays = MutableStateFlow<MutableList<String>>(mutableListOf())
     val channelArrays: StateFlow<MutableList<String>> = _channelArrays
 
+    private val _checkChannels = MutableStateFlow<MutableList<String>>(mutableListOf())
+    val checkChannels: StateFlow<MutableList<String>> = _checkChannels
+
     private val _singleChannelName = MutableStateFlow("")
     val singleChannelName: StateFlow<String> = _singleChannelName
 
@@ -119,9 +147,18 @@ class UiViewModel : ViewModel() {
     private val _baseApkPath = MutableStateFlow("")
     val baseApkPath: StateFlow<String> = _baseApkPath
 
+    private val _vasDollyJarPath = MutableStateFlow("")
+    val vasDollyJarPath: StateFlow<String> = _vasDollyJarPath
+
     fun upBaseApkPath(baseApkPath: String) {
         viewModelScope.launch(Dispatchers.IO) {
             _baseApkPath.emit(baseApkPath)
+        }
+    }
+
+    fun upVasDollyJarPath(vasDollyJarPath: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _vasDollyJarPath.emit(vasDollyJarPath)
         }
     }
 
@@ -143,9 +180,15 @@ class UiViewModel : ViewModel() {
         }
     }
 
+    fun upCheckChannels(list: MutableList<String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _checkChannels.emit(list)
+        }
+    }
+
     fun upChannelFilePath(path: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            _singleChannelName.emit(path)
+            _channelFilePath.emit(path)
         }
     }
 
@@ -188,6 +231,7 @@ class UiViewModel : ViewModel() {
         val infoBean = Json.decodeFromString<SignConfigBean>(config)
         viewModelScope.launch(Dispatchers.IO) {
             _signTargetApkPath.emit(infoBean.signTargetApkPath ?: "")
+            _signShellPath.emit(infoBean.signShellPath ?: "")
             _keyStrokeFilePath.emit(infoBean.keyStrokeFilePath ?: "")
             _strokePassword.emit(infoBean.strokePassword ?: "")
             _keyAlias.emit(infoBean.keyAlias ?: "")
@@ -204,6 +248,8 @@ class UiViewModel : ViewModel() {
         val infoBean = Json.decodeFromString<VasDollyConfigBean>(config)
         viewModelScope.launch(Dispatchers.IO) {
             _baseApkPath.emit(infoBean.baseApkPath ?: "")
+            _vasDollyJarPath.emit(infoBean.vasDollyJarPath ?: "")
+            _checkChannels.emit(infoBean.checkChannels?.toMutableList() ?: mutableListOf())
             _mode.emit(infoBean.mode)
             _singleChannelName.emit(infoBean.singleChannelName ?: "")
             _channelArrays.emit(infoBean.channelArrays?.toMutableList() ?: mutableListOf())
@@ -225,6 +271,7 @@ class UiViewModel : ViewModel() {
         config.keyAlias = _keyAlias.value
         config.keyPassword = _keyPassword.value
         config.strokePassword = _strokePassword.value
+        config.signShellPath = _signShellPath.value
 
         val json = Json.encodeToString(config)
         writeFile(Constant.signConfigFilePath, json)
@@ -234,9 +281,11 @@ class UiViewModel : ViewModel() {
         val config = VasDollyConfigBean()
 
         config.baseApkPath = _baseApkPath.value
+        config.vasDollyJarPath = _vasDollyJarPath.value
         config.mode = _mode.value
         config.singleChannelName = _singleChannelName.value
         config.channelArrays = _channelArrays.value
+        config.checkChannels = _checkChannels.value
         config.channelFilePath = _channelFilePath.value
         config.isFastMode = _isFastMode.value
         config.isMultiThreaded = _isMultiThreaded.value
@@ -265,9 +314,26 @@ class UiViewModel : ViewModel() {
     // endregion
 
     // region 检查表单
+    fun checkInfo(): Pair<Boolean, String> {
+        return when (tabIndex.value) {
+            0 -> {
+                checkSignInfo()
+            }
+            1 -> {
+                checkVasDollyInfo()
+            }
+            else -> {
+                checkSignInfo()
+            }
+        }
+    }
+
     fun checkSignInfo(): Pair<Boolean, String> {
         if (signTargetApkPath.value.isEmpty()) {
             return false to "签名包路径不能为空"
+        }
+        if (signShellPath.value.isEmpty()) {
+            return false to "签名脚本未配置"
         }
         if (keyStrokeFilePath.value.isEmpty()) {
             return false to "keyStrokeFile路径不能为空"
@@ -288,6 +354,9 @@ class UiViewModel : ViewModel() {
         if (baseApkPath.value.isEmpty()) {
             return false to "基准包路径不能为空"
         }
+        if (vasDollyJarPath.value.isEmpty()) {
+            return false to "VasDolly脚本未配置"
+        }
         when (mode.value) {
             0 -> {
                 if (singleChannelName.value.isEmpty()) {
@@ -304,8 +373,44 @@ class UiViewModel : ViewModel() {
                     return false to "渠道名文件不能为空"
                 }
             }
+            3 -> {
+                if (checkChannels.value.isEmpty()) {
+                    return false to "渠道名不能为空"
+                }
+            }
         }
         return true to ""
+    }
+    // endregion
+
+    // region 任务
+    fun stopTask() {
+        taskJob?.cancel()
+        taskJob = null
+        viewModelScope.launch(Dispatchers.IO) {
+            _taskState.emit(false)
+        }
+    }
+
+    fun startTask() {
+        taskJob = viewModelScope.launch(Dispatchers.IO) {
+            _taskState.emit(true)
+            if (tabIndex.value == 0) {
+                saveSignConfig()
+                signTask()
+            } else {
+                saveVasDollyConfig()
+                vasDollyTask()
+            }
+        }
+    }
+
+    private suspend fun signTask() {
+
+    }
+
+    private suspend fun vasDollyTask() {
+
     }
     // endregion
 

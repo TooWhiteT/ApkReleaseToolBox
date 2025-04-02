@@ -12,10 +12,16 @@ data class VasDollyConfigBean(
     var baseApkPath: String? = null,
 
     /**
+     * VasDolly 命令行工具路径
+     */
+    var vasDollyJarPath: String? = null,
+
+    /**
      * 生成模式
      * 0 - 默认 单个渠道
      * 1 - 多个渠道 字符串拼接
      * 2 - 多个渠道 文件格式
+     * 3 - 多个渠道 勾选
      */
     var mode: Int = 0,
 
@@ -33,6 +39,11 @@ data class VasDollyConfigBean(
      * 多个渠道-文件格式 channel.txt
      */
     var channelFilePath: String? = null,
+
+    /**
+     * 固定渠道 勾选
+     */
+    var checkChannels: List<String>? = null,
 
     /**
      * 多渠道打包开启多线程

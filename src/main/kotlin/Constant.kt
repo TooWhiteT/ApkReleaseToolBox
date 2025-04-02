@@ -13,7 +13,7 @@ object Constant {
 
     private val WINDOW_CONFIG_PATH: String = "C:\\Users\\"
 
-    val signConfigFilePath: String
+    var signConfigFilePath: String = ""
         private set
         get() {
             return if (isMac()) {
@@ -23,7 +23,7 @@ object Constant {
             } + SignConfigFileName
         }
 
-    val vasDollyConfigFilePath: String
+    var vasDollyConfigFilePath: String = ""
         private set
         get() {
             return if (isMac()) {
