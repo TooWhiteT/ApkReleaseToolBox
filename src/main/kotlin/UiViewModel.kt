@@ -551,7 +551,88 @@ class UiViewModel : ViewModel() {
     }
 
     private suspend fun CoroutineScope.vasDollyTask() {
+        val execRes = async(Dispatchers.IO) {
+            try {
+                // 构建 vasDolly 命令
+                val command = mutableListOf<String>(
+                    "java",
+                    "-jar",
+                    vasDollyJarPath.value,
+                    "put"
+                )
 
+                when (mode.value) {
+                    0 -> {
+                        command.add("-c")
+                        command.add(singleChannelName.value)
+                        command.add(baseApkPath.value)
+                        command.add(baseApkPath.value)
+                    }
+                    1 -> {
+                        command.add(if (isMultiThreaded.value) "-mtc" else "-c")
+                        command.add(channelArrays.value.joinToString(","))
+                        if (isFastMode.value) {
+                            command.add("-f")
+                        }
+                        command.add(baseApkPath.value)
+                        command.add(File(baseApkPath.value).parent)
+                    }
+                    2 -> {
+                        command.add(if (isMultiThreaded.value) "-mtc" else "-c")
+                        command.add(channelFilePath.value)
+                        if (isFastMode.value) {
+                            command.add("-f")
+                        }
+                        command.add(baseApkPath.value)
+                        command.add(File(baseApkPath.value).parent)
+                    }
+                    3 -> {
+                        command.add(if (isMultiThreaded.value) "-mtc" else "-c")
+                        // 与 1 相似
+                        command.add(checkChannels.value.joinToString(","))
+                        if (isFastMode.value) {
+                            command.add("-f")
+                        }
+                        command.add(baseApkPath.value)
+                        command.add(File(baseApkPath.value).parent)
+                    }
+                }
+
+                // 使用 ProcessBuilder 执行命令
+                val processBuilder = ProcessBuilder(command)
+
+                println("VasDollyTask CMD:${processBuilder.command().joinToString(" ")}")
+
+                // 合并标准错误和标准输出
+                processBuilder.redirectErrorStream(true)
+
+                val process = processBuilder.start()
+                // 读取命令输出
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                insertMsg(LogMessageBean(message = "VasDolly输出${output}"))
+                // 等待命令执行完成
+                val exitCode = process.waitFor()
+                if (exitCode == 0) {
+                    insertMsg(LogMessageBean(message = "VasDolly 命令执行成功！"))
+                    return@async true
+                } else {
+                    insertMsg(LogMessageBean(message = "VasDolly 命令执行失败！错误代码：$exitCode"))
+                    return@async false
+                }
+            } catch (e: IOException) {
+                e.printStackTrace()
+                insertMsg(LogMessageBean(message = "VasDolly Error: ${e.message}"))
+                return@async false
+            }
+        }.await()
+        if (execRes) {
+            insertMsg(LogMessageBean(message = "多渠道生成脚本执行成功"))
+        } else {
+            insertMsg(LogMessageBean(message = "多渠道生成脚本执行失败"))
+            stopTask()
+        }
+        insertMsg(LogMessageBean(message = "多渠道生成Task 执行完毕"))
+        stopTask()
     }
     // endregion
 
