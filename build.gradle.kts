@@ -34,7 +34,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "签名渠道一条龙"
-            packageVersion = "1.0.2"
+            packageVersion = "1.0.3"
             // 转换工具 https://convertico.com/
             windows {
                 iconFile.set(project.file("src/main/resources/icon/app_icon.ico"))

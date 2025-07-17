@@ -1,5 +1,7 @@
 import androidx.compose.desktop.ui.tooling.preview.Preview
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,24 +21,35 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Checkbox
+import androidx.compose.material.Colors
+import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.material.TextField
 import androidx.compose.material.TextFieldDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -47,9 +61,27 @@ import androidx.compose.ui.window.application
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import bean.LogMessageBean
+import bean.SelectOption
+import components.FlexMultiSelectWidget
+import components.FlowLayout
+import components.SelectableChip
 import utils.formatDate
 import utils.openDirPicker
 import utils.openFilePicker
+import kotlin.math.max
+
+val channelMap = mapOf(
+    "bg_and_guanwang" to "官方",
+    "bg_and_360" to "360",
+    "bg_and_baidu" to "百度",
+    "bg_and_honor" to "荣耀",
+    "bg_and_huawei" to "华为",
+    "bg_and_oppo" to "OPPO",
+    "bg_and_vivo" to "VIVO",
+    "bg_and_xiaomi" to "小米",
+    "bg_and_yingyongbao" to "应用宝",
+    "bg_and_douyin" to "抖音"
+)
 
 @Composable
 @Preview
@@ -259,7 +291,7 @@ fun VasDollyContainer(viewModel: UiViewModel) {
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically){
-                Text("自定义多渠道")
+                Text("自定义多渠道-输入")
                 Checkbox(
                     checked = mode.value == 1,
                     onCheckedChange = {
@@ -277,7 +309,7 @@ fun VasDollyContainer(viewModel: UiViewModel) {
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically){
-                Text("多渠道-勾选")
+                Text("多渠道-多选")
                 Checkbox(
                     checked = mode.value == 3,
                     onCheckedChange = {
@@ -301,7 +333,13 @@ fun VasDollyContainer(viewModel: UiViewModel) {
                 }
             }
             3 -> {
-                Text("待开发", color = Color.Red)
+                val map = channelMap.map { SelectOption(id = it.key, text = it.value) }
+                checkChannels.value.forEach { opt ->
+                    map.find { it.id == opt}?.isSelected = true
+                }
+                MultipleChannelFlex("固定渠道-多选", map, updateCallback = {
+                    viewModel.upCheckChannels(it)
+                })
             }
             else -> {
                 EditRow("渠道名", singleChannelName.value) {
@@ -479,6 +517,22 @@ fun ConsoleList(list: List<LogMessageBean>) {
 }
 
 @Composable
+fun MultipleChannelFlex(title: String, channerls: List<SelectOption>, updateCallback: (List<String>) -> Unit) {
+    Column(Modifier.fillMaxWidth().wrapContentHeight(), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Top) {
+        Text(title)
+        Spacer(Modifier.height(10.dp))
+        FlexMultiSelectWidget(
+            options = channerls,
+            onSelectionChanged = { selects ->
+                val content = selects.filter { it.isSelected }.map { it.id }
+//                println("select value: $content")
+                updateCallback(content)
+            }
+        )
+    }
+}
+
+@Composable
 fun PathRow(title: String, path: String, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().wrapContentHeight(), horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.CenterVertically) {
         Button(onClick = click) {
@@ -539,65 +593,5 @@ fun main() = application {
         icon = icon
     ) {
         App()
-    }
-}
-
-@Deprecated(message = "版本废弃", level = DeprecationLevel.ERROR)
-@Composable
-fun PathSettingTable(mainViewModel: MainViewModel) {
-
-    println("PathSettingTable -> Composable")
-//    println("baseApkPath: ${mainViewModel.baseApkPath.value} | buildToolPath: ${mainViewModel.buildToolPath.value} | projectPath: ${mainViewModel.projectPath.value} | keyStrokePath: ${mainViewModel.keyStrokePath.value}")
-
-    val baseApkPath = mainViewModel.baseApkPath.collectAsState()
-    val copyApkPath = mainViewModel.copyApkPath.collectAsState()
-    val buildToolPath = mainViewModel.buildToolPath.collectAsState()
-    val projectPath = mainViewModel.projectPath.collectAsState()
-    val keyStrokePath = mainViewModel.keyStrokePath.collectAsState()
-    val keyPassword = mainViewModel.keyPassword.collectAsState()
-
-    Column(Modifier.padding(horizontal = 5.dp, vertical = 5.dp).fillMaxWidth().wrapContentHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        PathRow("基准包路径", baseApkPath.value){
-            ComposeWindow().openFilePicker(currentDir = baseApkPath.value) {
-                mainViewModel.updateBuildInfoByBaseApkPath(it)
-            }
-        }
-        PathRow("项目路径", projectPath.value) {
-            ComposeWindow().openDirPicker(currentDir = projectPath.value) {
-                mainViewModel.updateBuildInfoByProjectPath(it)
-            }
-        }
-        PathRow("基准包Copy路径", copyApkPath.value) {
-            ComposeWindow().openDirPicker(currentDir = copyApkPath.value) {
-                mainViewModel.updateBuildInfoByCopyApkPath(it)
-            }
-        }
-        PathRow("Apksigner脚本路径", buildToolPath.value) {
-            ComposeWindow().openFilePicker(currentDir = buildToolPath.value) {
-                mainViewModel.updateBuildInfoByBuildToolPath(it)
-            }
-        }
-        PathRow("签名路径", keyStrokePath.value) {
-            ComposeWindow().openFilePicker(currentDir = keyStrokePath.value) {
-                mainViewModel.updateBuildInfoByKeyStrokePath(it)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start) {
-            TextField(
-                value = keyPassword.value,
-                onValueChange = {
-                    mainViewModel.updateBuildInfoByKeyPassword(it)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = TextFieldDefaults.textFieldColors(
-                    backgroundColor = Color.Transparent,
-                ),
-                singleLine = true,
-                leadingIcon = {
-                    Text("KeyStroke Password:")
-                },
-//                visualTransformation = PasswordVisualTransformation(),
-            )
-        }
     }
 }

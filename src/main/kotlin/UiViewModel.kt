@@ -136,8 +136,8 @@ class UiViewModel : ViewModel() {
     private val _channelArrays = MutableStateFlow<MutableList<String>>(mutableListOf())
     val channelArrays: StateFlow<MutableList<String>> = _channelArrays
 
-    private val _checkChannels = MutableStateFlow<MutableList<String>>(mutableListOf())
-    val checkChannels: StateFlow<MutableList<String>> = _checkChannels
+    private val _checkChannels = MutableStateFlow<List<String>>(mutableListOf())
+    val checkChannels: StateFlow<List<String>> = _checkChannels
 
     private val _singleChannelName = MutableStateFlow("")
     val singleChannelName: StateFlow<String> = _singleChannelName
@@ -181,7 +181,7 @@ class UiViewModel : ViewModel() {
         }
     }
 
-    fun upCheckChannels(list: MutableList<String>) {
+    fun upCheckChannels(list: List<String>) {
         viewModelScope.launch(Dispatchers.IO) {
             _checkChannels.emit(list)
         }
@@ -250,7 +250,7 @@ class UiViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             _baseApkPath.emit(infoBean.baseApkPath ?: "")
             _vasDollyJarPath.emit(infoBean.vasDollyJarPath ?: "")
-            _checkChannels.emit(infoBean.checkChannels?.toMutableList() ?: mutableListOf())
+            _checkChannels.emit(infoBean.checkChannels ?: listOf())
             _mode.emit(infoBean.mode)
             _singleChannelName.emit(infoBean.singleChannelName ?: "")
             _channelArrays.emit(infoBean.channelArrays?.toMutableList() ?: mutableListOf())
