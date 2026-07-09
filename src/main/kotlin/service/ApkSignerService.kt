@@ -7,23 +7,44 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 
+/**
+ * APK 签名流程所需的全部输入。
+ */
 data class ApkSignRequest(
+    /** 待签名 APK 路径。 */
     val signTargetApkPath: String,
+    /** apksigner 可执行脚本路径。 */
     val signShellPath: String,
+    /** keystore 文件路径。 */
     val keyStrokeFilePath: String,
+    /** keystore 密码。 */
     val strokePassword: String,
+    /** keystore 中的 key alias。 */
     val keyAlias: String,
+    /** key 密码。 */
     val keyPassword: String,
+    /** 是否启用 APK Signature Scheme v1。 */
     val isV1Sign: Boolean,
+    /** 是否启用 APK Signature Scheme v2。 */
     val isV2Sign: Boolean,
+    /** 是否启用 APK Signature Scheme v3。 */
     val isV3Sign: Boolean,
+    /** 是否启用 APK Signature Scheme v4。 */
     val isV4Sign: Boolean
 )
 
+/**
+ * 负责 APK 签名业务流程：复制原包、执行 apksigner sign、执行 apksigner verify。
+ */
 class ApkSignerService(
     private val commandRunner: CommandRunner
 ) {
 
+    /**
+     * 执行完整签名流程。
+     *
+     * 返回 false 表示流程中任一步失败；详细原因通过 log 回调写入 UI 日志。
+     */
     fun sign(request: ApkSignRequest, log: (String) -> Unit): Boolean {
         val targetApk = copyApk(request.signTargetApkPath, log)
         if (targetApk == null) {
@@ -55,6 +76,7 @@ class ApkSignerService(
 
     private fun copyApk(sourceApkPath: String, log: (String) -> Unit): String? {
         return try {
+            // 不直接修改原 APK，先在同目录生成一份带时间戳的签名目标文件。
             val sourceFile = File(sourceApkPath)
             val targetFile = File(sourceFile.parent, "app_sign_${System.currentTimeMillis()}.apk")
 
@@ -85,6 +107,7 @@ class ApkSignerService(
 
     private fun runSignCommand(request: ApkSignRequest, targetApk: String, log: (String) -> Unit): Boolean {
         return try {
+            // apksigner 通过显式参数控制 v1-v4 签名开关，保持和页面复选框一致。
             val command = listOf(
                 request.signShellPath,
                 "sign",
@@ -129,6 +152,7 @@ class ApkSignerService(
 
     private fun runVerifyCommand(signShellPath: String, targetApk: String, log: (String) -> Unit): Boolean {
         return try {
+            // 签名完成后立即 verify，输出证书信息，便于用户确认签名结果。
             val command = listOf(
                 signShellPath,
                 "verify",

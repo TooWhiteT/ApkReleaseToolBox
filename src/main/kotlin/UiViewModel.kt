@@ -15,6 +15,12 @@ import service.ConfigRepository
 import service.VasDollyRequest
 import service.VasDollyService
 
+/**
+ * 主页面状态容器。
+ *
+ * ViewModel 只负责 UI 状态、表单校验、请求对象组装和日志转发；
+ * 配置读写与外部命令执行通过 Koin 注入的 service/repository 完成。
+ */
 class UiViewModel(
     private val configRepository: ConfigRepository,
     private val apkSignerService: ApkSignerService,
@@ -455,6 +461,7 @@ class UiViewModel(
     }
 
     private fun buildApkSignRequest(): ApkSignRequest {
+        // 将分散的页面状态收敛成签名服务的稳定入参，避免 service 直接依赖 StateFlow。
         return ApkSignRequest(
             signTargetApkPath = signTargetApkPath.value,
             signShellPath = signShellPath.value,
@@ -470,6 +477,7 @@ class UiViewModel(
     }
 
     private fun buildVasDollyRequest(): VasDollyRequest {
+        // 将当前渠道生成表单快照交给 VasDollyService，命令拼装细节不留在 ViewModel。
         return VasDollyRequest(
             baseApkPath = baseApkPath.value,
             vasDollyJarPath = vasDollyJarPath.value,

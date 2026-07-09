@@ -6,6 +6,11 @@ import service.CommandRunner
 import service.ConfigRepository
 import service.VasDollyService
 
+/**
+ * 应用级依赖注册入口。
+ *
+ * 当前只注册桌面端主流程需要的配置仓库、命令执行器、业务服务和主 ViewModel。
+ */
 val appModule = module {
     singleOf(::ConfigRepository)
     singleOf(::CommandRunner)

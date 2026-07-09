@@ -6,6 +6,11 @@ import bean.VasDollyConfigBean
 import kotlinx.serialization.json.Json
 import java.io.File
 
+/**
+ * 管理本地配置文件的读写和 JSON 序列化。
+ *
+ * UI 层只关心配置对象，具体文件路径、文件创建和 JSON 编解码都封装在这里。
+ */
 class ConfigRepository {
 
     fun loadSignConfig(): SignConfigBean {
@@ -27,6 +32,7 @@ class ConfigRepository {
     private fun readFile(filePath: String): String {
         val file = File(filePath)
         if (!file.exists()) {
+            // 首次启动时配置文件可能不存在，写入空 JSON 以满足 kotlinx.serialization 解码。
             file.parentFile?.mkdirs()
             file.createNewFile()
             file.writeText("{}")

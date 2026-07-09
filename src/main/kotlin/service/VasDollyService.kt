@@ -3,22 +3,40 @@ package service
 import java.io.File
 import java.io.IOException
 
+/**
+ * VasDolly 渠道生成流程所需的全部输入。
+ */
 data class VasDollyRequest(
+    /** 待写入渠道信息的基准 APK。 */
     val baseApkPath: String,
+    /** VasDolly 命令行 Jar 路径。 */
     val vasDollyJarPath: String,
+    /** 渠道模式：0 单渠道，1 输入多渠道，2 文件多渠道，3 固定列表多选。 */
     val mode: Int,
+    /** 单渠道模式使用的渠道名。 */
     val singleChannelName: String,
+    /** 输入多渠道模式使用的渠道列表。 */
     val channelArrays: List<String>,
+    /** 文件多渠道模式使用的渠道文件路径。 */
     val channelFilePath: String,
+    /** 固定列表多选模式使用的渠道列表。 */
     val checkChannels: List<String>,
+    /** 是否启用 VasDolly fast mode。 */
     val isFastMode: Boolean,
+    /** 是否启用 VasDolly 多线程模式。 */
     val isMultiThreaded: Boolean
 )
 
+/**
+ * 负责 VasDolly 命令拼装和执行。
+ */
 class VasDollyService(
     private val commandRunner: CommandRunner
 ) {
 
+    /**
+     * 写入渠道信息。不同模式会拼装不同的 VasDolly put 参数。
+     */
     fun putChannel(request: VasDollyRequest, log: (String) -> Unit): Boolean {
         val execRes = runVasDollyCommand(buildPutCommand(request), log)
         if (execRes) {
@@ -61,12 +79,14 @@ class VasDollyService(
 
         when (request.mode) {
             0 -> {
+                // 单渠道直接把渠道写回原 APK 路径。
                 command.add("-c")
                 command.add(request.singleChannelName)
                 command.add(request.baseApkPath)
                 command.add(request.baseApkPath)
             }
             1 -> {
+                // 多渠道输入模式输出到基准包所在目录。
                 command.add(if (request.isMultiThreaded) "-mtc" else "-c")
                 command.add(request.channelArrays.joinToString(","))
                 if (request.isFastMode) {
@@ -76,6 +96,7 @@ class VasDollyService(
                 command.add(File(request.baseApkPath).parent)
             }
             2 -> {
+                // 文件模式由 VasDolly 从 channel.txt 一类文件中读取渠道。
                 command.add(if (request.isMultiThreaded) "-mtc" else "-c")
                 command.add(request.channelFilePath)
                 if (request.isFastMode) {
@@ -85,6 +106,7 @@ class VasDollyService(
                 command.add(File(request.baseApkPath).parent)
             }
             3 -> {
+                // 固定渠道多选和输入多渠道共用逗号拼接参数格式。
                 command.add(if (request.isMultiThreaded) "-mtc" else "-c")
                 command.add(request.checkChannels.joinToString(","))
                 if (request.isFastMode) {
