@@ -4,23 +4,22 @@ import androidx.lifecycle.viewModelScope
 import bean.LogMessageBean
 import bean.SignConfigBean
 import bean.VasDollyConfigBean
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import utils.isMac
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
-import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.io.IOException
+import service.ApkSignRequest
+import service.ApkSignerService
+import service.ConfigRepository
+import service.VasDollyRequest
+import service.VasDollyService
 
-class UiViewModel : ViewModel() {
+class UiViewModel(
+    private val configRepository: ConfigRepository,
+    private val apkSignerService: ApkSignerService,
+    private val vasDollyService: VasDollyService
+) : ViewModel() {
 
     private val _tabIndex = MutableStateFlow(0)
     val tabIndex: StateFlow<Int> = _tabIndex
@@ -124,7 +123,7 @@ class UiViewModel : ViewModel() {
     // endregion
 
     // region 多渠道信息
-    private val _isMultiThreaded = MutableStateFlow<Boolean>(false)
+    private val _isMultiThreaded = MutableStateFlow(false)
     val isMultiThreaded: StateFlow<Boolean> = _isMultiThreaded
 
     private val _isFastMode = MutableStateFlow(false)
@@ -224,13 +223,17 @@ class UiViewModel : ViewModel() {
     fun clearMsg() {
         _logMsg.clear()
     }
+
+    private fun insertMsg(message: String) {
+        insertMsg(LogMessageBean(message = message))
+    }
     // endregion
 
     // region 配置读写
     fun loadSignConfig() {
-        val config = readFile(Constant.signConfigFilePath)
-        val infoBean = Json.decodeFromString<SignConfigBean>(config)
         viewModelScope.launch(Dispatchers.IO) {
+            val infoBean = configRepository.loadSignConfig()
+
             _signTargetApkPath.emit(infoBean.signTargetApkPath ?: "")
             _signShellPath.emit(infoBean.signShellPath ?: "")
             _keyStrokeFilePath.emit(infoBean.keyStrokeFilePath ?: "")
@@ -245,9 +248,9 @@ class UiViewModel : ViewModel() {
     }
 
     fun loadVasDollyConfig() {
-        val config = readFile(Constant.vasDollyConfigFilePath)
-        val infoBean = Json.decodeFromString<VasDollyConfigBean>(config)
         viewModelScope.launch(Dispatchers.IO) {
+            val infoBean = configRepository.loadVasDollyConfig()
+
             _baseApkPath.emit(infoBean.baseApkPath ?: "")
             _vasDollyJarPath.emit(infoBean.vasDollyJarPath ?: "")
             _checkChannels.emit(infoBean.checkChannels ?: listOf())
@@ -261,71 +264,49 @@ class UiViewModel : ViewModel() {
     }
 
     fun saveSignConfig() {
-        val config = SignConfigBean()
-
-        config.isV1Sign = signV1State.value
-        config.isV2Sign = signV2State.value
-        config.isV3Sign = signV3State.value
-        config.isV4Sign = signV4State.value
-        config.signTargetApkPath = _signTargetApkPath.value
-        config.keyStrokeFilePath = _keyStrokeFilePath.value
-        config.keyAlias = _keyAlias.value
-        config.keyPassword = _keyPassword.value
-        config.strokePassword = _strokePassword.value
-        config.signShellPath = _signShellPath.value
-
-        val json = Json.encodeToString(config)
-        writeFile(Constant.signConfigFilePath, json)
+        configRepository.saveSignConfig(buildSignConfig())
     }
 
     fun saveVasDollyConfig() {
-        val config = VasDollyConfigBean()
-
-        config.baseApkPath = _baseApkPath.value
-        config.vasDollyJarPath = _vasDollyJarPath.value
-        config.mode = _mode.value
-        config.singleChannelName = _singleChannelName.value
-        config.channelArrays = _channelArrays.value
-        config.checkChannels = _checkChannels.value
-        config.channelFilePath = _channelFilePath.value
-        config.isFastMode = _isFastMode.value
-        config.isMultiThreaded = _isMultiThreaded.value
-
-        val json = Json.encodeToString(config)
-        writeFile(Constant.vasDollyConfigFilePath, json)
+        configRepository.saveVasDollyConfig(buildVasDollyConfig())
     }
 
-    fun readFile(filePath: String): String {
-        val file = File(filePath)
-        if (file.exists()) {
-            return file.readText(Charsets.UTF_8)
-        } else {
-            file.createNewFile()
-            file.writeText("{}")
-            return file.readText(Charsets.UTF_8)
-        }
+    private fun buildSignConfig(): SignConfigBean {
+        return SignConfigBean(
+            signTargetApkPath = _signTargetApkPath.value,
+            signShellPath = _signShellPath.value,
+            keyStrokeFilePath = _keyStrokeFilePath.value,
+            strokePassword = _strokePassword.value,
+            keyAlias = _keyAlias.value,
+            keyPassword = _keyPassword.value,
+            isV1Sign = signV1State.value,
+            isV2Sign = signV2State.value,
+            isV3Sign = signV3State.value,
+            isV4Sign = signV4State.value
+        )
     }
 
-    fun writeFile(filePath: String, content: String) {
-        val file = File(filePath)
-        if (file.exists()) {
-            file.writeText(content, Charsets.UTF_8)
-        }
+    private fun buildVasDollyConfig(): VasDollyConfigBean {
+        return VasDollyConfigBean(
+            baseApkPath = _baseApkPath.value,
+            vasDollyJarPath = _vasDollyJarPath.value,
+            mode = _mode.value,
+            singleChannelName = _singleChannelName.value,
+            channelArrays = _channelArrays.value,
+            channelFilePath = _channelFilePath.value,
+            checkChannels = _checkChannels.value,
+            isMultiThreaded = _isMultiThreaded.value,
+            isFastMode = _isFastMode.value
+        )
     }
     // endregion
 
     // region 检查表单
     fun checkInfo(): Pair<Boolean, String> {
         return when (tabIndex.value) {
-            0 -> {
-                checkSignInfo()
-            }
-            1 -> {
-                checkVasDollyInfo()
-            }
-            else -> {
-                checkSignInfo()
-            }
+            0 -> checkSignInfo()
+            1 -> checkVasDollyInfo()
+            else -> checkSignInfo()
         }
     }
 
@@ -396,364 +377,110 @@ class UiViewModel : ViewModel() {
     fun startTask() {
         taskJob = viewModelScope.launch(Dispatchers.IO) {
             _taskState.emit(true)
-            if (tabIndex.value == 0) {
-                saveSignConfig()
-                signTask()
-            } else {
-                saveVasDollyConfig()
-                vasDollyTask()
-            }
-        }
-    }
-
-    private suspend fun CoroutineScope.signTask() {
-        var targetApk = signTargetApkPath.value
-        // copy 源apk 进行签名
-        val copyRes = async(Dispatchers.IO) {
             try {
-                val sourceFile = File(signTargetApkPath.value)
-                val targetFile = File(sourceFile.parent, "app_sign_${System.currentTimeMillis()}.apk")
-
-                targetApk = targetFile.absolutePath
-
-                val totalBytes = sourceFile.length() // 获取文件总大小
-                var copiedBytes: Long = 0
-                val bufferSize = 8192 // 缓冲区大小
-                val buffer = ByteArray(bufferSize)
-
-                FileInputStream(sourceFile).use { fis ->
-                    BufferedInputStream(fis).use { bis ->
-                        FileOutputStream(targetFile).use { fos ->
-                            BufferedOutputStream(fos).use { bos ->
-                                var bytesRead: Int
-                                while (bis.read(buffer).also { bytesRead = it } != -1) {
-                                    bos.write(buffer, 0, bytesRead)
-                                    copiedBytes += bytesRead
-                                }
-                            }
-                        }
-                    }
-                }
-
-                insertMsg(LogMessageBean(message = "copy 文件大小:$totalBytes"))
-                return@async true
-            } catch (e: IOException) {
-                e.printStackTrace()
-                insertMsg(LogMessageBean(message = "copy Error: ${e.message}"))
-                return@async false
-            }
-        }.await()
-
-        if (copyRes) {
-            insertMsg(LogMessageBean(message = "备份APK over"))
-
-            val signRes = async(Dispatchers.IO) {
-                try {
-                    // 构建 apksigner 命令
-                    val command = listOf(
-                        signShellPath.value, "sign",
-                        "--ks", keyStrokeFilePath.value,
-                        "--ks-key-alias", keyAlias.value,
-                        "--ks-pass", "pass:${strokePassword.value}",
-                        "--key-pass", "pass:${keyPassword.value}",
-                        "--v1-signing-enabled", if (signV1State.value) "true" else "false",
-                        "--v2-signing-enabled", if (signV2State.value) "true" else "false",
-                        "--v3-signing-enabled", if (signV3State.value) "true" else "false",
-                        "--v4-signing-enabled", if (signV4State.value) "true" else "false",
-                        targetApk
-                    )
-
-                    // 使用 ProcessBuilder 执行命令
-                    val processBuilder = ProcessBuilder(command)
-
-                    println("SignTask CMD:${processBuilder.command().joinToString(" ")}")
-
-                    // 合并标准错误和标准输出
-                    processBuilder.redirectErrorStream(true)
-
-                    val process = processBuilder.start()
-                    // 读取命令输出
-                    val output = process.inputStream.bufferedReader().use { it.readText() }
-                    insertMsg(LogMessageBean(message = "签名输出${output}"))
-                    // 等待命令执行完成
-                    val exitCode = process.waitFor()
-                    if (exitCode == 0) {
-                        insertMsg(LogMessageBean(message = "APK 签名成功！"))
-                        return@async true
-                    } else {
-                        insertMsg(LogMessageBean(message = "APK 签名失败！错误代码：$exitCode"))
-                        return@async false
-                    }
-                } catch (e: IOException) {
-                    e.printStackTrace()
-                    insertMsg(LogMessageBean(message = "sign Error: ${e.message}"))
-                    return@async false
-                }
-            }.await()
-
-            // 验证签名
-            if (signRes) {
-                insertMsg(LogMessageBean(message = "签名APK over"))
-
-                val verifyRes = async(Dispatchers.IO) {
-                    try {
-                        // 构建 apksigner 命令
-                        val command = listOf(
-                            signShellPath.value, "verify",
-                            "-v",
-                            "--print-certs",
-                            targetApk
-                        )
-                        // 使用 ProcessBuilder 执行命令
-                        val processBuilder = ProcessBuilder(command)
-
-                        println("SignTask CMD:${processBuilder.command().joinToString(" ")}")
-
-                        // 合并标准错误和标准输出
-                        processBuilder.redirectErrorStream(true)
-
-                        val process = processBuilder.start()
-                        // 读取命令输出
-                        val output = process.inputStream.bufferedReader().use { it.readText() }
-                        insertMsg(LogMessageBean(message = "验证输出${output}"))
-                        // 等待命令执行完成
-                        val exitCode = process.waitFor()
-                        if (exitCode == 0) {
-                            insertMsg(LogMessageBean(message = "APK 验证成功！"))
-                            return@async true
-                        } else {
-                            insertMsg(LogMessageBean(message = "APK 验证失败！错误代码：$exitCode"))
-                            return@async false
-                        }
-                    } catch (e: IOException) {
-                        e.printStackTrace()
-                        insertMsg(LogMessageBean(message = "sign verify Error: ${e.message}"))
-                        return@async false
-                    }
-                }.await()
-
-                if (verifyRes) {
-                    insertMsg(LogMessageBean(message = "APK验证完成"))
+                if (tabIndex.value == 0) {
+                    saveSignConfig()
+                    apkSignerService.sign(buildApkSignRequest(), ::insertMsg)
                 } else {
-                    insertMsg(LogMessageBean(message = "APK验证失败"))
-                    stopTask()
+                    saveVasDollyConfig()
+                    vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
                 }
-            } else {
-                insertMsg(LogMessageBean(message = "签名失败 ！！！"))
-                stopTask()
+            } finally {
+                taskJob = null
+                _taskState.emit(false)
             }
-        } else {
-            insertMsg(LogMessageBean(message = "Copy失败 ！！！"))
-            stopTask()
         }
-        insertMsg(LogMessageBean(message = "完成！！！！！"))
-        stopTask()
-    }
-
-    private suspend fun CoroutineScope.vasDollyTask() {
-        val execRes = async(Dispatchers.IO) {
-            try {
-                // 构建 vasDolly 命令
-                val command = mutableListOf<String>(
-                    "java",
-                    "-jar",
-                    vasDollyJarPath.value,
-                    "put"
-                )
-
-                when (mode.value) {
-                    0 -> {
-                        command.add("-c")
-                        command.add(singleChannelName.value)
-                        command.add(baseApkPath.value)
-                        command.add(baseApkPath.value)
-                    }
-                    1 -> {
-                        command.add(if (isMultiThreaded.value) "-mtc" else "-c")
-                        command.add(channelArrays.value.joinToString(","))
-                        if (isFastMode.value) {
-                            command.add("-f")
-                        }
-                        command.add(baseApkPath.value)
-                        command.add(File(baseApkPath.value).parent)
-                    }
-                    2 -> {
-                        command.add(if (isMultiThreaded.value) "-mtc" else "-c")
-                        command.add(channelFilePath.value)
-                        if (isFastMode.value) {
-                            command.add("-f")
-                        }
-                        command.add(baseApkPath.value)
-                        command.add(File(baseApkPath.value).parent)
-                    }
-                    3 -> {
-                        command.add(if (isMultiThreaded.value) "-mtc" else "-c")
-                        // 与 1 相似
-                        command.add(checkChannels.value.joinToString(","))
-                        if (isFastMode.value) {
-                            command.add("-f")
-                        }
-                        command.add(baseApkPath.value)
-                        command.add(File(baseApkPath.value).parent)
-                    }
-                }
-
-                // 使用 ProcessBuilder 执行命令
-                val processBuilder = ProcessBuilder(command)
-
-                println("VasDollyTask CMD:${processBuilder.command().joinToString(" ")}")
-
-                // 合并标准错误和标准输出
-                processBuilder.redirectErrorStream(true)
-
-                val process = processBuilder.start()
-                // 读取命令输出
-                val output = process.inputStream.bufferedReader().use { it.readText() }
-                insertMsg(LogMessageBean(message = "VasDolly输出${output}"))
-                // 等待命令执行完成
-                val exitCode = process.waitFor()
-                if (exitCode == 0) {
-                    insertMsg(LogMessageBean(message = "VasDolly 命令执行成功！"))
-                    return@async true
-                } else {
-                    insertMsg(LogMessageBean(message = "VasDolly 命令执行失败！错误代码：$exitCode"))
-                    return@async false
-                }
-            } catch (e: IOException) {
-                e.printStackTrace()
-                insertMsg(LogMessageBean(message = "VasDolly Error: ${e.message}"))
-                return@async false
-            }
-        }.await()
-        if (execRes) {
-            insertMsg(LogMessageBean(message = "多渠道生成脚本执行成功"))
-        } else {
-            insertMsg(LogMessageBean(message = "多渠道生成脚本执行失败"))
-            stopTask()
-        }
-        insertMsg(LogMessageBean(message = "多渠道生成Task 执行完毕"))
-        stopTask()
     }
 
     fun getApkVerifyInfo() {
-        if (baseApkPath.value.isEmpty() || vasDollyJarPath.value.isEmpty()) {
-            insertMsg(LogMessageBean(message = "基准包 或 VasDolly Jar 不能为空"))
+        if (!checkVasDollyCommandInfo()) {
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
             _taskState.emit(true)
-            async(Dispatchers.IO) {
-                try {
-                    val command = listOf<String>(
-                        "java",
-                        "-jar",
-                        vasDollyJarPath.value,
-                        "get",
-                        "-s",
-                        baseApkPath.value
-                    )
-                    // 使用 ProcessBuilder 执行命令
-                    val processBuilder = ProcessBuilder(command)
-
-                    println("VasDollyTask CMD:${processBuilder.command().joinToString(" ")}")
-
-                    // 合并标准错误和标准输出
-                    processBuilder.redirectErrorStream(true)
-
-                    val process = processBuilder.start()
-                    // 读取命令输出
-                    val output = process.inputStream.bufferedReader().use { it.readText() }
-                    insertMsg(LogMessageBean(message = "VasDolly输出${output}"))
-                    // 等待命令执行完成
-                    val exitCode = process.waitFor()
-                } catch (e: IOException) {
-                    e.printStackTrace()
-                    _taskState.emit(false)
-                }
-            }.await()
-            _taskState.emit(false)
+            try {
+                vasDollyService.getApkVerifyInfo(
+                    vasDollyJarPath = vasDollyJarPath.value,
+                    baseApkPath = baseApkPath.value,
+                    log = ::insertMsg
+                )
+            } finally {
+                _taskState.emit(false)
+            }
         }
     }
 
     fun removeApkChannel() {
-        if (baseApkPath.value.isEmpty() || vasDollyJarPath.value.isEmpty()) {
-            insertMsg(LogMessageBean(message = "基准包 或 VasDolly Jar 不能为空"))
+        if (!checkVasDollyCommandInfo()) {
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
             _taskState.emit(true)
-            async(Dispatchers.IO) {
-                try {
-                    val command = listOf<String>(
-                        "java",
-                        "-jar",
-                        vasDollyJarPath.value,
-                        "remove",
-                        "-c",
-                        baseApkPath.value
-                    )
-                    // 使用 ProcessBuilder 执行命令
-                    val processBuilder = ProcessBuilder(command)
-
-                    println("VasDollyTask CMD:${processBuilder.command().joinToString(" ")}")
-
-                    // 合并标准错误和标准输出
-                    processBuilder.redirectErrorStream(true)
-
-                    val process = processBuilder.start()
-                    // 读取命令输出
-                    val output = process.inputStream.bufferedReader().use { it.readText() }
-                    insertMsg(LogMessageBean(message = "VasDolly输出${output}"))
-                    // 等待命令执行完成
-                    val exitCode = process.waitFor()
-                } catch (e: IOException) {
-                    e.printStackTrace()
-                    _taskState.emit(false)
-                }
-            }.await()
-            _taskState.emit(false)
+            try {
+                vasDollyService.removeApkChannel(
+                    vasDollyJarPath = vasDollyJarPath.value,
+                    baseApkPath = baseApkPath.value,
+                    log = ::insertMsg
+                )
+            } finally {
+                _taskState.emit(false)
+            }
         }
     }
 
     fun getApkChannelInfo() {
-        if (baseApkPath.value.isEmpty() || vasDollyJarPath.value.isEmpty()) {
-            insertMsg(LogMessageBean(message = "基准包 或 VasDolly Jar 不能为空"))
+        if (!checkVasDollyCommandInfo()) {
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
             _taskState.emit(true)
-            async(Dispatchers.IO) {
-                try {
-                    val command = listOf<String>(
-                        "java",
-                        "-jar",
-                        vasDollyJarPath.value,
-                        "get",
-                        "-c",
-                        baseApkPath.value
-                    )
-                    // 使用 ProcessBuilder 执行命令
-                    val processBuilder = ProcessBuilder(command)
-
-                    println("VasDollyTask CMD:${processBuilder.command().joinToString(" ")}")
-
-                    // 合并标准错误和标准输出
-                    processBuilder.redirectErrorStream(true)
-
-                    val process = processBuilder.start()
-                    // 读取命令输出
-                    val output = process.inputStream.bufferedReader().use { it.readText() }
-                    insertMsg(LogMessageBean(message = "VasDolly输出${output}"))
-                    // 等待命令执行完成
-                    val exitCode = process.waitFor()
-                } catch (e: IOException) {
-                    e.printStackTrace()
-                    _taskState.emit(false)
-                }
-            }.await()
-            _taskState.emit(false)
+            try {
+                vasDollyService.getApkChannelInfo(
+                    vasDollyJarPath = vasDollyJarPath.value,
+                    baseApkPath = baseApkPath.value,
+                    log = ::insertMsg
+                )
+            } finally {
+                _taskState.emit(false)
+            }
         }
     }
-    // endregion
 
+    private fun checkVasDollyCommandInfo(): Boolean {
+        if (baseApkPath.value.isEmpty() || vasDollyJarPath.value.isEmpty()) {
+            insertMsg("基准包 或 VasDolly Jar 不能为空")
+            return false
+        }
+        return true
+    }
+
+    private fun buildApkSignRequest(): ApkSignRequest {
+        return ApkSignRequest(
+            signTargetApkPath = signTargetApkPath.value,
+            signShellPath = signShellPath.value,
+            keyStrokeFilePath = keyStrokeFilePath.value,
+            strokePassword = strokePassword.value,
+            keyAlias = keyAlias.value,
+            keyPassword = keyPassword.value,
+            isV1Sign = signV1State.value,
+            isV2Sign = signV2State.value,
+            isV3Sign = signV3State.value,
+            isV4Sign = signV4State.value
+        )
+    }
+
+    private fun buildVasDollyRequest(): VasDollyRequest {
+        return VasDollyRequest(
+            baseApkPath = baseApkPath.value,
+            vasDollyJarPath = vasDollyJarPath.value,
+            mode = mode.value,
+            singleChannelName = singleChannelName.value,
+            channelArrays = channelArrays.value,
+            channelFilePath = channelFilePath.value,
+            checkChannels = checkChannels.value,
+            isFastMode = isFastMode.value,
+            isMultiThreaded = isMultiThreaded.value
+        )
+    }
+    // endregion
 }

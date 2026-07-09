@@ -1,74 +1,30 @@
 import androidx.compose.desktop.ui.tooling.preview.Preview
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.Button
-import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.Checkbox
-import androidx.compose.material.Colors
-import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Surface
-import androidx.compose.material.Text
-import androidx.compose.material.TextField
-import androidx.compose.material.TextFieldDefaults
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.material.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.Tray
-import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPosition
-import androidx.compose.ui.window.WindowState
-import androidx.compose.ui.window.application
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
+import androidx.compose.ui.window.*
 import bean.LogMessageBean
 import bean.SelectOption
 import components.FlexMultiSelectWidget
-import components.FlowLayout
-import components.SelectableChip
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.context.startKoin
 import utils.formatDate
-import utils.openDirPicker
 import utils.openFilePicker
-import kotlin.math.max
 
 val channelMap = mapOf(
     "bg_and_guanwang" to "官方",
@@ -87,15 +43,17 @@ val channelMap = mapOf(
 @Preview
 fun App() {
 
-    val uiViewModel: UiViewModel = ViewModelProvider.create(ViewModelStore(), ViewModelProvider.NewInstanceFactory())[UiViewModel::class]
+    val uiViewModel: UiViewModel = koinViewModel()
 
     println("App -> Composable")
 
+    LaunchedEffect(Unit) {
+        uiViewModel.loadSignConfig()
+        uiViewModel.loadVasDollyConfig()
+    }
+
     MaterialTheme {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Top) {
-
-            uiViewModel.loadSignConfig()
-            uiViewModel.loadVasDollyConfig()
 
             TopBar(uiViewModel)
 
@@ -573,25 +531,31 @@ fun LogRow(title: String, text: String) {
     }
 }
 
-fun main() = application {
-    // 应用标识
-    val icon = painterResource("images/icon.png")
-    // 默认窗口大小
-    val windowState = remember { WindowState(width = 1000.dp, height = 1000.dp, position = WindowPosition(Alignment.Center)) }
+fun main() {
+    startKoin {
+        modules(appModule)
+    }
 
-    Tray(
-        icon = icon,
-        menu = {
-            Item("Exit Tool", onClick = ::exitApplication)
+    application {
+        // 应用标识
+        val icon = painterResource("images/icon.png")
+        // 默认窗口大小
+        val windowState = remember { WindowState(width = 1000.dp, height = 1000.dp, position = WindowPosition(Alignment.Center)) }
+
+        Tray(
+            icon = icon,
+            menu = {
+                Item("Exit Tool", onClick = ::exitApplication)
+            }
+        )
+
+        Window(
+            onCloseRequest = ::exitApplication,
+            state = windowState,
+            title = "签名渠道一条龙",
+            icon = icon
+        ) {
+            App()
         }
-    )
-
-    Window(
-        onCloseRequest = ::exitApplication,
-        state = windowState,
-        title = "签名渠道一条龙",
-        icon = icon
-    ) {
-        App()
     }
 }
