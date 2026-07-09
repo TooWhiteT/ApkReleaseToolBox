@@ -1,4 +1,6 @@
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -7,14 +9,24 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.*
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
+import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,6 +41,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.context.startKoin
 import utils.formatDate
 import utils.openFilePicker
+import java.io.File
+import java.net.URI
 
 val channelMap = mapOf(
     "bg_and_guanwang" to "官方",
@@ -153,28 +167,55 @@ fun SignContainer(viewModel: UiViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        PathRow("签名脚本", signShellPath.value) {
-            ComposeWindow().openFilePicker(currentDir = signShellPath.value) {
+        DropPathRow(
+            title = "签名脚本路径",
+            path = signShellPath.value,
+            onChooseClick = {
+                ComposeWindow().openFilePicker(currentDir = signShellPath.value) {
+                    viewModel.upSignShellPath(it)
+                    viewModel.insertMsg(LogMessageBean(message = "签名脚本路径: $it"))
+                }
+            },
+            onPathSelected = {
                 viewModel.upSignShellPath(it)
+                viewModel.insertMsg(LogMessageBean(message = "签名脚本路径: $it"))
             }
-        }
-        PathRow("Apk路径", signTargetApkPath.value) {
-            ComposeWindow().openFilePicker(currentDir = signTargetApkPath.value) {
+        )
+        DropPathRow(
+            title = "目标Apk路径",
+            path = signTargetApkPath.value,
+            onChooseClick = {
+                ComposeWindow().openFilePicker(currentDir = signTargetApkPath.value) {
+                    viewModel.upSignTargetApkPath(it)
+                    viewModel.insertMsg(LogMessageBean(message = "目标Apk路径: $it"))
+                }
+            },
+            onPathSelected = {
                 viewModel.upSignTargetApkPath(it)
+                viewModel.insertMsg(LogMessageBean(message = "目标Apk路径: $it"))
             }
-        }
-        PathRow("KeyStrokeFile路径", keyStrokeFilePath.value){
-            ComposeWindow().openFilePicker(currentDir = keyStrokeFilePath.value) {
+        )
+        DropPathRow(
+            title = "KeyStrokeFile路径",
+            path = keyStrokeFilePath.value,
+            onChooseClick = {
+                ComposeWindow().openFilePicker(currentDir = keyStrokeFilePath.value) {
+                    viewModel.upKeyStrokeFilePath(it)
+                    viewModel.insertMsg(LogMessageBean(message = "KeyStrokeFile路径: $it"))
+                }
+            },
+            onPathSelected = {
                 viewModel.upKeyStrokeFilePath(it)
+                viewModel.insertMsg(LogMessageBean(message = "KeyStrokeFile路径: $it"))
             }
-        }
-        EditRow("StrokePassword", strokePassword.value) {
+        )
+        EditRow("StrokePassword", strokePassword.value, secureText = true) {
             viewModel.upStrokePassword(it)
         }
         EditRow("KeyAlias", keyAlias.value) {
             viewModel.upKeyAlias(it)
         }
-        EditRow("KeyPassword", keyPassword.value) {
+        EditRow("KeyPassword", keyPassword.value, secureText = true) {
             viewModel.upKeyPassword(it)
         }
         Spacer(Modifier.height(5.dp))
@@ -244,16 +285,34 @@ fun VasDollyContainer(viewModel: UiViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        PathRow("基准包路径", baseApkPath.value) {
-            ComposeWindow().openFilePicker(currentDir = baseApkPath.value) {
+        DropPathRow(
+            title = "基准包路径",
+            path = baseApkPath.value,
+            onChooseClick = {
+                ComposeWindow().openFilePicker(currentDir = baseApkPath.value) {
+                    viewModel.upBaseApkPath(it)
+                    viewModel.insertMsg(LogMessageBean(message = "基准包路径: $it"))
+                }
+            },
+            onPathSelected = {
                 viewModel.upBaseApkPath(it)
+                viewModel.insertMsg(LogMessageBean(message = "基准包路径: $it"))
             }
-        }
-        PathRow("VallDollyJar包", vasDollyJarPath.value) {
-            ComposeWindow().openFilePicker(currentDir = vasDollyJarPath.value) {
+        )
+        DropPathRow(
+            title = "VallDollyJar包路径",
+            path = vasDollyJarPath.value,
+            onChooseClick = {
+                ComposeWindow().openFilePicker(currentDir = vasDollyJarPath.value) {
+                    viewModel.upVasDollyJarPath(it)
+                    viewModel.insertMsg(LogMessageBean(message = "VallDollyJar包路径: $it"))
+                }
+            },
+            onPathSelected = {
                 viewModel.upVasDollyJarPath(it)
+                viewModel.insertMsg(LogMessageBean(message = "VallDollyJar包路径: $it"))
             }
-        }
+        )
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Button(onClick = { viewModel.getApkChannelInfo() }) {
@@ -279,11 +338,20 @@ fun VasDollyContainer(viewModel: UiViewModel) {
                 }
             }
             2 -> {
-                PathRow("自定义渠道文件", channelFilePath.value) {
-                    ComposeWindow().openFilePicker(currentDir = channelFilePath.value) {
+                DropPathRow(
+                    title = "自定义渠道文件路径",
+                    path = channelFilePath.value,
+                    onChooseClick = {
+                        ComposeWindow().openFilePicker(currentDir = channelFilePath.value) {
+                            viewModel.upChannelFilePath(it)
+                            viewModel.insertMsg(LogMessageBean(message = "自定义渠道文件路径: $it"))
+                        }
+                    },
+                    onPathSelected = {
                         viewModel.upChannelFilePath(it)
+                        viewModel.insertMsg(LogMessageBean(message = "自定义渠道文件路径: $it"))
                     }
-                }
+                )
             }
             3 -> {
                 val map = channelMap.map { SelectOption(id = it.key, text = it.value) }
@@ -471,7 +539,16 @@ fun ConsoleList(list: List<LogMessageBean>) {
 
 @Composable
 fun MultipleChannelFlex(title: String, channerls: List<SelectOption>, updateCallback: (List<String>) -> Unit) {
-    Column(Modifier.fillMaxWidth().wrapContentHeight(), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.Top) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .wrapContentHeight()
+            .clip(RoundedCornerShape(10.dp))
+            .background(color = Color.White)
+            .padding(10.dp),
+        horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.Top
+    ) {
         Text(title)
         Spacer(Modifier.height(10.dp))
         FlexMultiSelectWidget(
@@ -482,6 +559,99 @@ fun MultipleChannelFlex(title: String, channerls: List<SelectOption>, updateCall
                 updateCallback(content)
             }
         )
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun DropPathRow(
+    title: String,
+    path: String,
+    allowedExtensions: Set<String> = emptySet(),
+    onChooseClick: () -> Unit,
+    onPathSelected: (String) -> Unit
+) {
+    var dragging by remember { mutableStateOf(false) }
+
+    val target = remember(allowedExtensions, onPathSelected) {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) {
+                dragging = true
+            }
+
+            override fun onExited(event: DragAndDropEvent) {
+                dragging = false
+            }
+
+            override fun onEnded(event: DragAndDropEvent) {
+                dragging = false
+            }
+
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                dragging = false
+                val droppedPath = event.firstDroppedFilePath() ?: return false
+                if (!droppedPath.hasAllowedExtension(allowedExtensions)) {
+                    return false
+                }
+                onPathSelected(droppedPath)
+                return true
+            }
+        }
+    }
+
+    val shape = RoundedCornerShape(8.dp)
+    val borderColor = if (dragging) MaterialTheme.colors.primary else Color(0xFFDDE3EA)
+    val backgroundColor = if (dragging) Color(0xFFEAF3FF) else Color(0xFFFAFBFC)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .clip(shape)
+            .background(backgroundColor)
+            .border(1.dp, borderColor, shape)
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { event ->
+                    event.dragData() is DragData.FilesList
+                },
+                target = target
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Button(onClick = onChooseClick) {
+            Text("选择")
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF333333))
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = path.ifEmpty { "拖拽文件到此区域或点击选择" },
+                color = if (path.isEmpty()) Color(0xFF8A8A8A) else Color(0xFF4A4A4A),
+                fontSize = 13.sp
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun DragAndDropEvent.firstDroppedFilePath(): String? {
+    val files = (dragData() as? DragData.FilesList)?.readFiles()
+    return files?.firstOrNull()?.toFilePath()
+}
+
+private fun String.toFilePath(): String {
+    return runCatching { File(URI(this)).absolutePath }.getOrElse { this }
+}
+
+private fun String.hasAllowedExtension(allowedExtensions: Set<String>): Boolean {
+    if (allowedExtensions.isEmpty()) {
+        return true
+    }
+    val normalizedPath = lowercase()
+    return allowedExtensions.any { ext ->
+        normalizedPath.endsWith(ext.lowercase().removePrefix(".").let { ".$it" })
     }
 }
 
@@ -498,21 +668,56 @@ fun PathRow(title: String, path: String, click: () -> Unit) {
 }
 
 @Composable
-fun EditRow(title: String, value: String, onValueChange: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start) {
-        TextField(
+fun EditRow(
+    title: String,
+    value: String,
+    secureText: Boolean = false,
+    onValueChange: (String) -> Unit
+) {
+    var textVisible by remember(title) { mutableStateOf(!secureText) }
+
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Start
+    ) {
+        OutlinedTextField(
             value = value,
             onValueChange = {
                 onValueChange(it)
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = TextFieldDefaults.textFieldColors(
-                backgroundColor = Color.Transparent,
+            colors = TextFieldDefaults.outlinedTextFieldColors(
+                backgroundColor = Color.White,
+                focusedBorderColor = MaterialTheme.colors.primary,
+                unfocusedBorderColor = Color(0xFFE0E0E0),
+                focusedLabelColor = MaterialTheme.colors.primary,
+                unfocusedLabelColor = Color(0xFF666666),
+                cursorColor = MaterialTheme.colors.primary
             ),
             singleLine = true,
-            leadingIcon = {
-                Text("$title:")
+            shape = RoundedCornerShape(8.dp),
+            label = {
+                Text(title, fontSize = 13.sp)
             },
+            visualTransformation = if (secureText && !textVisible) {
+                PasswordVisualTransformation()
+            } else {
+                VisualTransformation.None
+            },
+            trailingIcon = if (secureText) {
+                {
+                    IconButton(onClick = { textVisible = !textVisible }) {
+                        Icon(
+                            imageVector = if (textVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (textVisible) "隐藏内容" else "显示内容",
+                            tint = Color(0xFF666666)
+                        )
+                    }
+                }
+            } else {
+                null
+            }
         )
     }
 }
