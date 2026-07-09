@@ -1,9 +1,10 @@
-import androidx.compose.desktop.ui.tooling.preview.Preview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
 import androidx.compose.runtime.*
@@ -20,7 +21,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.*
 import bean.LogMessageBean
 import bean.SelectOption
+import components.ChannelModeSelector
 import components.FlexMultiSelectWidget
+import components.TopBarTab
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.context.startKoin
 import utils.formatDate
@@ -40,7 +44,6 @@ val channelMap = mapOf(
 )
 
 @Composable
-@Preview
 fun App() {
 
     val uiViewModel: UiViewModel = koinViewModel()
@@ -69,27 +72,28 @@ fun App() {
 fun TopBar(viewModel: UiViewModel) {
 
     val currentPos = viewModel.tabIndex.collectAsState()
+    val tabs = listOf(
+        0 to "Apk签名",
+        1 to "VasDolly渠道生成"
+    )
 
-    Row(Modifier.fillMaxWidth().height(50.dp)){
-        Button(
-            modifier = Modifier.fillMaxSize().weight(1f),
-            onClick = {
-                viewModel.updateTabIndex(0)
-            },
-            shape = RoundedCornerShape(if (currentPos.value == 0) 30.dp else 0.dp),
-            colors = ButtonDefaults.buttonColors(backgroundColor = if (currentPos.value == 0) Color.White else Color.Transparent, contentColor = if (currentPos.value == 0) MaterialTheme.colors.primary else Color.Gray)
-        ) {
-            Text("Apk签名")
-        }
-        Button(
-            modifier = Modifier.fillMaxSize().weight(1f),
-            onClick = {
-                viewModel.updateTabIndex(1)
-            },
-            shape = RoundedCornerShape(if (currentPos.value == 1) 30.dp else 0.dp),
-            colors = ButtonDefaults.buttonColors(backgroundColor = if (currentPos.value == 1) Color.White else Color.Transparent , contentColor = if (currentPos.value == 1) MaterialTheme.colors.primary else Color.Gray),
-        ) {
-            Text("VasDolly渠道生成")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .background(Color(0xFFF5F7FA))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        tabs.forEach { (index, title) ->
+            TopBarTab(
+                title = title,
+                selected = currentPos.value == index,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    viewModel.updateTabIndex(index)
+                }
+            )
         }
     }
 }
@@ -97,10 +101,35 @@ fun TopBar(viewModel: UiViewModel) {
 @Composable
 fun Content(viewModel: UiViewModel) {
     val currentPos = viewModel.tabIndex.collectAsState()
-    if (currentPos.value == 0) {
-        SignContainer(viewModel)
-    } else {
-        VasDollyContainer(viewModel)
+    val pagerState = rememberPagerState(
+        initialPage = currentPos.value,
+        pageCount = { 2 }
+    )
+
+    LaunchedEffect(currentPos.value) {
+        if (pagerState.currentPage != currentPos.value) {
+            pagerState.animateScrollToPage(currentPos.value)
+        }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                if (currentPos.value != page) {
+                    viewModel.updateTabIndex(page)
+                }
+            }
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxWidth().wrapContentHeight()
+    ) { page ->
+        when (page) {
+            0 -> SignContainer(viewModel)
+            1 -> VasDollyContainer(viewModel)
+        }
     }
 }
 
@@ -238,44 +267,10 @@ fun VasDollyContainer(viewModel: UiViewModel) {
             }
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically){
-                Text("单渠道")
-                Checkbox(
-                    checked = mode.value == 0,
-                    onCheckedChange = {
-                        viewModel.upMode(0)
-                    }
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically){
-                Text("自定义多渠道-输入")
-                Checkbox(
-                    checked = mode.value == 1,
-                    onCheckedChange = {
-                        viewModel.upMode(1)
-                    }
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically){
-                Text("自定义多渠道-文件")
-                Checkbox(
-                    checked = mode.value == 2,
-                    onCheckedChange = {
-                        viewModel.upMode(2)
-                    }
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically){
-                Text("多渠道-多选")
-                Checkbox(
-                    checked = mode.value == 3,
-                    onCheckedChange = {
-                        viewModel.upMode(3)
-                    }
-                )
-            }
-        }
+        ChannelModeSelector(
+            selectedMode = mode.value,
+            onModeSelected = viewModel::upMode
+        )
 
         when (mode.value) {
             1 -> {
