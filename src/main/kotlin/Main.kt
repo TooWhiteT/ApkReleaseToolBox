@@ -36,6 +36,7 @@ import bean.SelectOption
 import components.ChannelModeSelector
 import components.FlexMultiSelectWidget
 import components.TopBarTab
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.context.startKoin
@@ -87,8 +88,9 @@ fun TopBar(viewModel: UiViewModel) {
 
     val currentPos = viewModel.tabIndex.collectAsState()
     val tabs = listOf(
-        0 to "Apk签名",
-        1 to "VasDolly渠道生成"
+        0 to "Apk加固",
+        1 to "Apk签名",
+        2 to "VasDolly渠道生成"
     )
 
     Row(
@@ -117,7 +119,7 @@ fun Content(viewModel: UiViewModel) {
     val currentPos = viewModel.tabIndex.collectAsState()
     val pagerState = rememberPagerState(
         initialPage = currentPos.value,
-        pageCount = { 2 }
+        pageCount = { 3 }
     )
 
     LaunchedEffect(currentPos.value) {
@@ -141,9 +143,52 @@ fun Content(viewModel: UiViewModel) {
         modifier = Modifier.fillMaxWidth().wrapContentHeight()
     ) { page ->
         when (page) {
-            0 -> SignContainer(viewModel)
-            1 -> VasDollyContainer(viewModel)
+            0 -> ReinforcementContainer(viewModel)
+            1 -> SignContainer(viewModel)
+            2 -> VasDollyContainer(viewModel)
         }
+    }
+}
+
+@Composable
+fun ReinforcementContainer(viewModel: UiViewModel) {
+
+    val apkProtectShellPath = viewModel.apkProtectShellPath.collectAsState()
+    val needApkProtectPath = viewModel.needApkProtectPath.collectAsState()
+
+    Column(
+        modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp).fillMaxWidth().wrapContentHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        DropPathRow(
+            title = "加固脚本路径",
+            path = apkProtectShellPath.value,
+            onChooseClick = {
+                ComposeWindow().openFilePicker(currentDir = apkProtectShellPath.value) {
+                    viewModel.updateApkProtectShellPath(it)
+                    viewModel.insertMsg(LogMessageBean(message = "加固脚本路径: $it"))
+                }
+            },
+            onPathSelected = {
+                viewModel.updateApkProtectShellPath(it)
+                viewModel.insertMsg(LogMessageBean(message = "加固脚本路径: $it"))
+            }
+        )
+        DropPathRow(
+            title = "加固Apk路径",
+            path = needApkProtectPath.value,
+            onChooseClick = {
+                ComposeWindow().openFilePicker(currentDir = needApkProtectPath.value) {
+                    viewModel.updateNeedApkProtectPath(it)
+                    viewModel.insertMsg(LogMessageBean(message = "加固Apk路径: $it"))
+                }
+            },
+            onPathSelected = {
+                viewModel.updateNeedApkProtectPath(it)
+                viewModel.insertMsg(LogMessageBean(message = "加固Apk路径: $it"))
+            }
+        )
     }
 }
 
@@ -182,17 +227,17 @@ fun SignContainer(viewModel: UiViewModel) {
             }
         )
         DropPathRow(
-            title = "目标Apk路径",
+            title = "签名Apk路径",
             path = signTargetApkPath.value,
             onChooseClick = {
                 ComposeWindow().openFilePicker(currentDir = signTargetApkPath.value) {
                     viewModel.upSignTargetApkPath(it)
-                    viewModel.insertMsg(LogMessageBean(message = "目标Apk路径: $it"))
+                    viewModel.insertMsg(LogMessageBean(message = "签名Apk路径: $it"))
                 }
             },
             onPathSelected = {
                 viewModel.upSignTargetApkPath(it)
-                viewModel.insertMsg(LogMessageBean(message = "目标Apk路径: $it"))
+                viewModel.insertMsg(LogMessageBean(message = "签名Apk路径: $it"))
             }
         )
         DropPathRow(
@@ -521,16 +566,17 @@ fun ConsoleList(list: List<LogMessageBean>) {
             ){
                 itemsIndexed(
                     list,
-                    key = { _, item -> item.timestamp }
-                ) { index, item ->
+                    key = { _, item -> item.id }
+                ) { _, item ->
                     LogRow(title = item.timestamp.formatDate(), text = item.message)
                 }
             }
-            // 数据变化后自动滚动到底部
+            // 合并短时间内的高频变化，避免每条日志都启动一次滚动。
             LaunchedEffect(list.size) {
-                if (list.isNotEmpty()) {
-//                    listState.animateScrollToItem(list.lastIndex)
-                    listState.scrollToItem(list.lastIndex)
+                delay(50)
+                val lastIndex = list.lastIndex
+                if (lastIndex >= 0) {
+                    listState.scrollToItem(lastIndex)
                 }
             }
         }

@@ -36,6 +36,26 @@ class UiViewModel(
         }
     }
 
+    // region 加固相关
+    private val _apkProtectShellPath = MutableStateFlow("")
+    val apkProtectShellPath: StateFlow<String> = _apkProtectShellPath
+
+    private val _needApkProtectPath = MutableStateFlow("")
+    val needApkProtectPath: StateFlow<String> = _needApkProtectPath
+
+    fun updateNeedApkProtectPath(path: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _needApkProtectPath.emit(path)
+        }
+    }
+
+    fun updateApkProtectShellPath(path: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _apkProtectShellPath.emit(path)
+        }
+    }
+    // endregion
+
     // region 签名相关
     private val _signTargetApkPath = MutableStateFlow("")
     val signTargetApkPath: StateFlow<String> = _signTargetApkPath
@@ -223,11 +243,15 @@ class UiViewModel(
     val taskState: StateFlow<Boolean> = _taskState
 
     fun insertMsg(newMsg: LogMessageBean) {
-        _logMsg.add(newMsg)
+        viewModelScope.launch(Dispatchers.Main.immediate) {
+            _logMsg.add(newMsg)
+        }
     }
 
     fun clearMsg() {
-        _logMsg.clear()
+        viewModelScope.launch(Dispatchers.Main.immediate) {
+            _logMsg.clear()
+        }
     }
 
     private fun insertMsg(message: String) {

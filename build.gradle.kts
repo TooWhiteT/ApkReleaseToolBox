@@ -28,6 +28,19 @@ dependencies {
     implementation("io.insert-koin:koin-compose")
     implementation("io.insert-koin:koin-compose-viewmodel")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
+
+    testImplementation(kotlin("test-junit"))
+    testImplementation("org.jetbrains.compose.ui:ui-test-junit4:${property("compose.version")}")
+}
+
+tasks.test {
+    project.findProperty("logStressCount")?.toString()?.let {
+        systemProperty("logStressCount", it)
+    }
+    project.findProperty("logStressBatchSize")?.toString()?.let {
+        systemProperty("logStressBatchSize", it)
+    }
+    testLogging.showStandardStreams = true
 }
 
 compose.desktop {
