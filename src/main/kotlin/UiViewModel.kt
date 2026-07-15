@@ -2,6 +2,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bean.LogMessageBean
+import bean.ReinforcementConfigBean
 import bean.SignConfigBean
 import bean.VasDollyConfigBean
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +13,8 @@ import kotlinx.coroutines.launch
 import service.ApkSignRequest
 import service.ApkSignerService
 import service.ConfigRepository
+import service.ReinforcementRequest
+import service.ReinforcementService
 import service.VasDollyRequest
 import service.VasDollyService
 
@@ -23,6 +26,7 @@ import service.VasDollyService
  */
 class UiViewModel(
     private val configRepository: ConfigRepository,
+    private val reinforcementService: ReinforcementService,
     private val apkSignerService: ApkSignerService,
     private val vasDollyService: VasDollyService
 ) : ViewModel() {
@@ -37,11 +41,29 @@ class UiViewModel(
     }
 
     // region 加固相关
+    private val _baiduAKEY = MutableStateFlow("")
+    val baiduAKEY: StateFlow<String> = _baiduAKEY
+
+    private val _baiduSKEY = MutableStateFlow("")
+    val baiduSKEY: StateFlow<String> = _baiduSKEY
+
     private val _apkProtectShellPath = MutableStateFlow("")
     val apkProtectShellPath: StateFlow<String> = _apkProtectShellPath
 
     private val _needApkProtectPath = MutableStateFlow("")
     val needApkProtectPath: StateFlow<String> = _needApkProtectPath
+
+    fun updateAkey(key: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _baiduAKEY.emit(key)
+        }
+    }
+
+    fun updateSkey(key: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _baiduSKEY.emit(key)
+        }
+    }
 
     fun updateNeedApkProtectPath(path: String) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -243,15 +265,11 @@ class UiViewModel(
     val taskState: StateFlow<Boolean> = _taskState
 
     fun insertMsg(newMsg: LogMessageBean) {
-        viewModelScope.launch(Dispatchers.Main.immediate) {
-            _logMsg.add(newMsg)
-        }
+        _logMsg.add(newMsg)
     }
 
     fun clearMsg() {
-        viewModelScope.launch(Dispatchers.Main.immediate) {
-            _logMsg.clear()
-        }
+        _logMsg.clear()
     }
 
     private fun insertMsg(message: String) {
@@ -260,6 +278,17 @@ class UiViewModel(
     // endregion
 
     // region 配置读写
+    fun loadReinforcementConfig() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val infoBean = configRepository.loadReinforcementConfig()
+
+            _apkProtectShellPath.emit(infoBean.apkProtectShellPath ?: "")
+            _needApkProtectPath.emit(infoBean.needApkProtectPath ?: "")
+            _baiduAKEY.emit(infoBean.baiduAKEY ?: "")
+            _baiduSKEY.emit(infoBean.baiduSKEY ?: "")
+        }
+    }
+
     fun loadSignConfig() {
         viewModelScope.launch(Dispatchers.IO) {
             val infoBean = configRepository.loadSignConfig()
@@ -297,8 +326,21 @@ class UiViewModel(
         configRepository.saveSignConfig(buildSignConfig())
     }
 
+    fun saveReinforcementConfig() {
+        configRepository.saveReinforcementConfig(buildReinforcementConfig())
+    }
+
     fun saveVasDollyConfig() {
         configRepository.saveVasDollyConfig(buildVasDollyConfig())
+    }
+
+    private fun buildReinforcementConfig(): ReinforcementConfigBean {
+        return ReinforcementConfigBean(
+            apkProtectShellPath = apkProtectShellPath.value,
+            needApkProtectPath = needApkProtectPath.value,
+            baiduAKEY = baiduAKEY.value,
+            baiduSKEY = baiduSKEY.value,
+        )
     }
 
     private fun buildSignConfig(): SignConfigBean {
@@ -334,10 +376,27 @@ class UiViewModel(
     // region 检查表单
     fun checkInfo(): Pair<Boolean, String> {
         return when (tabIndex.value) {
-            0 -> checkSignInfo()
-            1 -> checkVasDollyInfo()
-            else -> checkSignInfo()
+            0 -> checkReinforcementInfo()
+            1 -> checkSignInfo()
+            2 -> checkVasDollyInfo()
+            else -> false to "未知任务类型"
         }
+    }
+
+    fun checkReinforcementInfo(): Pair<Boolean, String> {
+        if (apkProtectShellPath.value.isEmpty()) {
+            return false to "加固脚本路径不能为空"
+        }
+        if (needApkProtectPath.value.isEmpty()) {
+            return false to "待加固APK路径不能为空"
+        }
+        if (baiduAKEY.value.isEmpty()) {
+            return false to "百度加固Akey不能为空"
+        }
+        if (baiduSKEY.value.isEmpty()) {
+            return false to "百度加固Skey不能为空"
+        }
+        return true to ""
     }
 
     fun checkSignInfo(): Pair<Boolean, String> {
@@ -408,12 +467,20 @@ class UiViewModel(
         taskJob = viewModelScope.launch(Dispatchers.IO) {
             _taskState.emit(true)
             try {
-                if (tabIndex.value == 0) {
-                    saveSignConfig()
-                    apkSignerService.sign(buildApkSignRequest(), ::insertMsg)
-                } else {
-                    saveVasDollyConfig()
-                    vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
+                when (tabIndex.value) {
+                    0 -> {
+                        saveReinforcementConfig()
+                        reinforcementService.reinforce(buildReinforcementRequest(), ::insertMsg)
+                    }
+                    1 -> {
+                        saveSignConfig()
+                        apkSignerService.sign(buildApkSignRequest(), ::insertMsg)
+                    }
+                    2 -> {
+                        saveVasDollyConfig()
+                        vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
+                    }
+                    else -> insertMsg("未知任务类型")
                 }
             } finally {
                 taskJob = null
@@ -497,6 +564,15 @@ class UiViewModel(
             isV2Sign = signV2State.value,
             isV3Sign = signV3State.value,
             isV4Sign = signV4State.value
+        )
+    }
+
+    private fun buildReinforcementRequest(): ReinforcementRequest {
+        return ReinforcementRequest(
+            apkProtectShellPath = apkProtectShellPath.value,
+            needApkProtectPath = needApkProtectPath.value,
+            akey = baiduAKEY.value,
+            skey = baiduSKEY.value
         )
     }
 

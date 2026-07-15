@@ -1,6 +1,7 @@
 package service
 
 import Constant
+import bean.ReinforcementConfigBean
 import bean.SignConfigBean
 import bean.VasDollyConfigBean
 import kotlinx.serialization.json.Json
@@ -13,12 +14,20 @@ import java.io.File
  */
 class ConfigRepository {
 
+    fun loadReinforcementConfig(): ReinforcementConfigBean {
+        return Json.decodeFromString(readFile(Constant.reinforcementConfigFilePath))
+    }
+
     fun loadSignConfig(): SignConfigBean {
         return Json.decodeFromString(readFile(Constant.signConfigFilePath))
     }
 
     fun loadVasDollyConfig(): VasDollyConfigBean {
         return Json.decodeFromString(readFile(Constant.vasDollyConfigFilePath))
+    }
+
+    fun saveReinforcementConfig(config: ReinforcementConfigBean) {
+        writeFile(Constant.reinforcementConfigFilePath, Json.encodeToString(config))
     }
 
     fun saveSignConfig(config: SignConfigBean) {

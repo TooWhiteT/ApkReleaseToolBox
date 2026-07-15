@@ -4,6 +4,7 @@ import org.koin.dsl.module
 import service.ApkSignerService
 import service.CommandRunner
 import service.ConfigRepository
+import service.ReinforcementService
 import service.VasDollyService
 
 /**
@@ -14,6 +15,7 @@ import service.VasDollyService
 val appModule = module {
     singleOf(::ConfigRepository)
     singleOf(::CommandRunner)
+    singleOf(::ReinforcementService)
     singleOf(::ApkSignerService)
     singleOf(::VasDollyService)
     viewModelOf(::UiViewModel)

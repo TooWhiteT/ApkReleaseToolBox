@@ -66,6 +66,7 @@ fun App() {
     println("App -> Composable")
 
     LaunchedEffect(Unit) {
+        uiViewModel.loadReinforcementConfig()
         uiViewModel.loadSignConfig()
         uiViewModel.loadVasDollyConfig()
     }
@@ -156,6 +157,9 @@ fun ReinforcementContainer(viewModel: UiViewModel) {
     val apkProtectShellPath = viewModel.apkProtectShellPath.collectAsState()
     val needApkProtectPath = viewModel.needApkProtectPath.collectAsState()
 
+    val akey = viewModel.baiduAKEY.collectAsState()
+    val skey = viewModel.baiduSKEY.collectAsState()
+
     Column(
         modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp).fillMaxWidth().wrapContentHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -189,6 +193,12 @@ fun ReinforcementContainer(viewModel: UiViewModel) {
                 viewModel.insertMsg(LogMessageBean(message = "加固Apk路径: $it"))
             }
         )
+        EditRow("Akey配置", akey.value) {
+            viewModel.updateAkey(it.trim())
+        }
+        EditRow("Skey配置", skey.value) {
+            viewModel.updateSkey(it.trim())
+        }
     }
 }
 
