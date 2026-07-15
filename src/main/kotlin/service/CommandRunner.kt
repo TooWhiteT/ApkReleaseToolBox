@@ -18,20 +18,32 @@ data class CommandResult(
 class CommandRunner {
 
     /**
-     * 同步执行命令，并将标准错误合并到标准输出，便于日志区完整展示命令反馈。
+     * 同步执行命令，将标准错误合并到标准输出，并逐行转发实时输出。
      */
     @Throws(IOException::class, InterruptedException::class)
-    fun run(command: List<String>, tag: String): CommandResult {
+    fun run(
+        command: List<String>,
+        tag: String,
+        onOutput: (String) -> Unit = {}
+    ): CommandResult {
         val processBuilder = ProcessBuilder(command)
 
         println("$tag CMD:${processBuilder.command().joinToString(" ")}")
+        onOutput("$tag 执行命令:${processBuilder.command().joinToString(" ")}")
 
         processBuilder.redirectErrorStream(true)
 
         val process = processBuilder.start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
+        val output = StringBuilder()
+        process.inputStream.bufferedReader().use { reader ->
+            while (true) {
+                val line = reader.readLine() ?: break
+                output.appendLine(line)
+                onOutput(line)
+            }
+        }
         val exitCode = process.waitFor()
 
-        return CommandResult(exitCode = exitCode, output = output)
+        return CommandResult(exitCode = exitCode, output = output.toString())
     }
 }

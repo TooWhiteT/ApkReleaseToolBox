@@ -122,8 +122,9 @@ class VasDollyService(
 
     private fun runVasDollyCommand(command: List<String>, log: (String) -> Unit): Boolean {
         return try {
-            val result = commandRunner.run(command, "VasDollyTask")
-            log("VasDolly输出${result.output}")
+            val result = commandRunner.run(command, "VasDollyTask") { line ->
+                log("VasDolly输出: $line")
+            }
             if (result.isSuccess) {
                 log("VasDolly 命令执行成功！")
                 true

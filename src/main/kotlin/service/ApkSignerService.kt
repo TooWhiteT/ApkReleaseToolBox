@@ -129,9 +129,9 @@ class ApkSignerService(
                 if (request.isV4Sign) "true" else "false",
                 targetApk
             )
-            val result = commandRunner.run(command, "SignTask")
-
-            log("签名输出${result.output}")
+            val result = commandRunner.run(command, "SignTask") { line ->
+                log("签名输出: $line")
+            }
             if (result.isSuccess) {
                 log("APK 签名成功！")
                 true
@@ -160,9 +160,9 @@ class ApkSignerService(
                 "--print-certs",
                 targetApk
             )
-            val result = commandRunner.run(command, "SignTask")
-
-            log("验证输出${result.output}")
+            val result = commandRunner.run(command, "SignTask") { line ->
+                log("验证输出: $line")
+            }
             if (result.isSuccess) {
                 log("APK 验证成功！")
                 true

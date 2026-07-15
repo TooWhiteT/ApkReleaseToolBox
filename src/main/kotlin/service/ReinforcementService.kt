@@ -32,8 +32,9 @@ class ReinforcementService(
         val command = buildReinforcementCommand(request)
 
         return try {
-            val result = commandRunner.run(command, "ReinforcementTask")
-            log("加固输出:${result.output}")
+            val result = commandRunner.run(command, "ReinforcementTask") { line ->
+                log("加固输出: $line")
+            }
             if (result.isSuccess) {
                 log("APK 加固成功！")
                 true
