@@ -5,16 +5,21 @@ import bean.LogMessageBean
 import bean.ReinforcementConfigBean
 import bean.SignConfigBean
 import bean.VasDollyConfigBean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import service.ApkSignRequest
 import service.ApkSignerService
+import service.CommandRunner
 import service.ConfigRepository
 import service.ReinforcementRequest
 import service.ReinforcementService
+import service.TraySettingsRepository
 import service.VasDollyRequest
 import service.VasDollyService
 
@@ -28,7 +33,9 @@ class UiViewModel(
     private val configRepository: ConfigRepository,
     private val reinforcementService: ReinforcementService,
     private val apkSignerService: ApkSignerService,
-    private val vasDollyService: VasDollyService
+    private val vasDollyService: VasDollyService,
+    private val commandRunner: CommandRunner,
+    private val traySettingsRepository: TraySettingsRepository
 ) : ViewModel() {
 
     private val _tabIndex = MutableStateFlow(0)
@@ -375,11 +382,29 @@ class UiViewModel(
 
     // region 检查表单
     fun checkInfo(): Pair<Boolean, String> {
-        return when (tabIndex.value) {
-            0 -> checkReinforcementInfo()
-            1 -> checkSignInfo()
-            2 -> checkVasDollyInfo()
-            else -> false to "未知任务类型"
+        return if (traySettingsRepository.autoTransferEnabled.value) {
+            checkAutomaticTransferInfo()
+        } else {
+            when (tabIndex.value) {
+                0 -> checkReinforcementInfo()
+                1 -> checkSignInfo()
+                2 -> checkVasDollyInfo()
+                else -> false to "未知任务类型"
+            }
+        }
+    }
+
+    private fun checkAutomaticTransferInfo(): Pair<Boolean, String> {
+        val checks = listOf(
+            "加固" to checkReinforcementInfo(),
+            "签名" to checkSignInfo(requireTargetApk = false),
+            "多渠道" to checkVasDollyInfo(requireBaseApk = false)
+        )
+        val failedCheck = checks.firstOrNull { (_, result) -> !result.first }
+        return if (failedCheck == null) {
+            true to ""
+        } else {
+            false to "${failedCheck.first}配置：${failedCheck.second.second}"
         }
     }
 
@@ -400,7 +425,11 @@ class UiViewModel(
     }
 
     fun checkSignInfo(): Pair<Boolean, String> {
-        if (signTargetApkPath.value.isEmpty()) {
+        return checkSignInfo(requireTargetApk = true)
+    }
+
+    private fun checkSignInfo(requireTargetApk: Boolean): Pair<Boolean, String> {
+        if (requireTargetApk && signTargetApkPath.value.isEmpty()) {
             return false to "签名包路径不能为空"
         }
         if (signShellPath.value.isEmpty()) {
@@ -418,11 +447,18 @@ class UiViewModel(
         if (keyPassword.value.isEmpty()) {
             return false to "keyPassword不能为空"
         }
+        if (!signV1State.value && !signV2State.value && !signV3State.value && !signV4State.value) {
+            return false to "至少需要开启一种签名版本"
+        }
         return true to ""
     }
 
     fun checkVasDollyInfo(): Pair<Boolean, String> {
-        if (baseApkPath.value.isEmpty()) {
+        return checkVasDollyInfo(requireBaseApk = true)
+    }
+
+    private fun checkVasDollyInfo(requireBaseApk: Boolean): Pair<Boolean, String> {
+        if (requireBaseApk && baseApkPath.value.isEmpty()) {
             return false to "基准包路径不能为空"
         }
         if (vasDollyJarPath.value.isEmpty()) {
@@ -456,37 +492,93 @@ class UiViewModel(
 
     // region 任务
     fun stopTask() {
-        taskJob?.cancel()
-        taskJob = null
-        viewModelScope.launch(Dispatchers.IO) {
-            _taskState.emit(false)
-        }
+        val runningTask = taskJob ?: return
+        insertMsg("正在停止当前任务……")
+        runningTask.cancel()
+        commandRunner.stopCurrentProcess()
     }
 
     fun startTask() {
+        if (taskJob?.isActive == true) {
+            return
+        }
+        val automaticTransferEnabled = traySettingsRepository.autoTransferEnabled.value
         taskJob = viewModelScope.launch(Dispatchers.IO) {
-            _taskState.emit(true)
+            _taskState.value = true
             try {
-                when (tabIndex.value) {
-                    0 -> {
-                        saveReinforcementConfig()
-                        reinforcementService.reinforce(buildReinforcementRequest(), ::insertMsg)
-                    }
-                    1 -> {
-                        saveSignConfig()
-                        apkSignerService.sign(buildApkSignRequest(), ::insertMsg)
-                    }
-                    2 -> {
-                        saveVasDollyConfig()
-                        vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
-                    }
-                    else -> insertMsg("未知任务类型")
+                if (automaticTransferEnabled) {
+                    runAutomaticTransfer()
+                } else {
+                    runCurrentTabTask()
                 }
+            } catch (_: CancellationException) {
+                insertMsg("任务已停止")
             } finally {
                 taskJob = null
-                _taskState.emit(false)
+                _taskState.value = false
             }
         }
+    }
+
+    private fun runCurrentTabTask() {
+        when (tabIndex.value) {
+            0 -> {
+                saveReinforcementConfig()
+                reinforcementService.reinforce(buildReinforcementRequest(), ::insertMsg)
+            }
+            1 -> {
+                saveSignConfig()
+                apkSignerService.sign(buildApkSignRequest(), ::insertMsg)
+            }
+            2 -> {
+                saveVasDollyConfig()
+                vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
+            }
+            else -> insertMsg("未知任务类型")
+        }
+    }
+
+    private suspend fun runAutomaticTransfer() {
+        insertMsg("自动流转开始：加固 → 签名 → 多渠道")
+        saveReinforcementConfig()
+        saveSignConfig()
+        saveVasDollyConfig()
+
+        insertMsg("[1/3] 开始 APK 加固")
+        val reinforcementResult = reinforcementService.reinforce(buildReinforcementRequest(), ::insertMsg)
+        currentCoroutineContext().ensureActive()
+        val reinforcedApkPath = reinforcementResult.outputApkPath
+        if (!reinforcementResult.success || reinforcedApkPath == null) {
+            insertMsg("自动流转已中断：APK 加固失败")
+            return
+        }
+
+        _signTargetApkPath.emit(reinforcedApkPath)
+        saveSignConfig()
+        insertMsg("已传递到签名 APK：$reinforcedApkPath")
+
+        insertMsg("[2/3] 开始 APK 签名及验证")
+        val signResult = apkSignerService.sign(buildApkSignRequest(), ::insertMsg)
+        currentCoroutineContext().ensureActive()
+        val signedApkPath = signResult.outputApkPath
+        if (!signResult.success || signedApkPath == null) {
+            insertMsg("自动流转已中断：APK 签名或验证失败")
+            return
+        }
+
+        _baseApkPath.emit(signedApkPath)
+        saveVasDollyConfig()
+        insertMsg("已传递到多渠道基准包：$signedApkPath")
+
+        insertMsg("[3/3] 开始生成渠道包")
+        val channelSuccess = vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
+        currentCoroutineContext().ensureActive()
+        if (!channelSuccess) {
+            insertMsg("自动流转已中断：多渠道生成失败")
+            return
+        }
+
+        insertMsg("自动流转全部完成")
     }
 
     fun getApkVerifyInfo() {

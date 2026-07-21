@@ -1,6 +1,7 @@
 package service
 
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 外部命令执行结果。
@@ -16,6 +17,8 @@ data class CommandResult(
  * 统一封装 ProcessBuilder，避免业务服务重复处理命令日志、输出读取和退出码。
  */
 class CommandRunner {
+
+    private val activeProcess = AtomicReference<Process?>(null)
 
     /**
      * 同步执行命令，将标准错误合并到标准输出，并逐行转发实时输出。
@@ -34,16 +37,33 @@ class CommandRunner {
         processBuilder.redirectErrorStream(true)
 
         val process = processBuilder.start()
-        val output = StringBuilder()
-        process.inputStream.bufferedReader().use { reader ->
-            while (true) {
-                val line = reader.readLine() ?: break
-                output.appendLine(line)
-                onOutput(line)
+        activeProcess.set(process)
+        return try {
+            val output = StringBuilder()
+            process.inputStream.bufferedReader().use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    output.appendLine(line)
+                    onOutput(line)
+                }
             }
+            val exitCode = process.waitFor()
+            CommandResult(exitCode = exitCode, output = output.toString())
+        } finally {
+            activeProcess.compareAndSet(process, null)
         }
-        val exitCode = process.waitFor()
+    }
 
-        return CommandResult(exitCode = exitCode, output = output.toString())
+    /** 终止当前正在执行的外部命令。返回 false 表示当前没有活动进程。 */
+    fun stopCurrentProcess(): Boolean {
+        val process = activeProcess.getAndSet(null) ?: return false
+        val descendants = process.descendants().toList().asReversed()
+        descendants.forEach { it.destroy() }
+        process.destroy()
+        descendants.filter { it.isAlive }.forEach { it.destroyForcibly() }
+        if (process.isAlive) {
+            process.destroyForcibly()
+        }
+        return true
     }
 }

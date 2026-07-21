@@ -40,6 +40,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.context.startKoin
+import service.TraySettingsRepository
 import utils.formatDate
 import utils.openFilePicker
 import java.io.File
@@ -130,7 +131,8 @@ fun Content(viewModel: UiViewModel) {
     }
 
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }
+        // 只在翻页停稳后同步 Tab，避免 0 -> 2 动画途经第 1 页时把目标页覆盖成 1。
+        snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
             .collect { page ->
                 if (currentPos.value != page) {
@@ -166,20 +168,6 @@ fun ReinforcementContainer(viewModel: UiViewModel) {
         verticalArrangement = Arrangement.Center
     ) {
         DropPathRow(
-            title = "加固脚本路径",
-            path = apkProtectShellPath.value,
-            onChooseClick = {
-                ComposeWindow().openFilePicker(currentDir = apkProtectShellPath.value) {
-                    viewModel.updateApkProtectShellPath(it)
-                    viewModel.insertMsg(LogMessageBean(message = "加固脚本路径: $it"))
-                }
-            },
-            onPathSelected = {
-                viewModel.updateApkProtectShellPath(it)
-                viewModel.insertMsg(LogMessageBean(message = "加固脚本路径: $it"))
-            }
-        )
-        DropPathRow(
             title = "加固Apk路径",
             path = needApkProtectPath.value,
             onChooseClick = {
@@ -191,6 +179,20 @@ fun ReinforcementContainer(viewModel: UiViewModel) {
             onPathSelected = {
                 viewModel.updateNeedApkProtectPath(it)
                 viewModel.insertMsg(LogMessageBean(message = "加固Apk路径: $it"))
+            }
+        )
+        DropPathRow(
+            title = "加固脚本路径",
+            path = apkProtectShellPath.value,
+            onChooseClick = {
+                ComposeWindow().openFilePicker(currentDir = apkProtectShellPath.value) {
+                    viewModel.updateApkProtectShellPath(it)
+                    viewModel.insertMsg(LogMessageBean(message = "加固脚本路径: $it"))
+                }
+            },
+            onPathSelected = {
+                viewModel.updateApkProtectShellPath(it)
+                viewModel.insertMsg(LogMessageBean(message = "加固脚本路径: $it"))
             }
         )
         EditRow("Akey配置", akey.value) {
@@ -223,20 +225,6 @@ fun SignContainer(viewModel: UiViewModel) {
         verticalArrangement = Arrangement.Center
     ) {
         DropPathRow(
-            title = "签名脚本路径",
-            path = signShellPath.value,
-            onChooseClick = {
-                ComposeWindow().openFilePicker(currentDir = signShellPath.value) {
-                    viewModel.upSignShellPath(it)
-                    viewModel.insertMsg(LogMessageBean(message = "签名脚本路径: $it"))
-                }
-            },
-            onPathSelected = {
-                viewModel.upSignShellPath(it)
-                viewModel.insertMsg(LogMessageBean(message = "签名脚本路径: $it"))
-            }
-        )
-        DropPathRow(
             title = "签名Apk路径",
             path = signTargetApkPath.value,
             onChooseClick = {
@@ -248,6 +236,20 @@ fun SignContainer(viewModel: UiViewModel) {
             onPathSelected = {
                 viewModel.upSignTargetApkPath(it)
                 viewModel.insertMsg(LogMessageBean(message = "签名Apk路径: $it"))
+            }
+        )
+        DropPathRow(
+            title = "签名脚本路径",
+            path = signShellPath.value,
+            onChooseClick = {
+                ComposeWindow().openFilePicker(currentDir = signShellPath.value) {
+                    viewModel.upSignShellPath(it)
+                    viewModel.insertMsg(LogMessageBean(message = "签名脚本路径: $it"))
+                }
+            },
+            onPathSelected = {
+                viewModel.upSignShellPath(it)
+                viewModel.insertMsg(LogMessageBean(message = "签名脚本路径: $it"))
             }
         )
         DropPathRow(
@@ -788,9 +790,10 @@ fun LogRow(title: String, text: String) {
 }
 
 fun main() {
-    startKoin {
+    val koinApplication = startKoin {
         modules(appModule)
     }
+    val traySettingsRepository = koinApplication.koin.get<TraySettingsRepository>()
 
     application {
         // 应用标识
@@ -798,9 +801,18 @@ fun main() {
         // 默认窗口大小
         val windowState = remember { WindowState(width = 1000.dp, height = 1000.dp, position = WindowPosition(Alignment.Center)) }
 
+        val isAutoTransferEnabled = traySettingsRepository.autoTransferEnabled.collectAsState()
+
         Tray(
             icon = icon,
             menu = {
+                CheckboxItem("是否开启自动传递", isAutoTransferEnabled.value) { enabled ->
+                    runCatching {
+                        traySettingsRepository.saveAutoTransferEnabled(enabled)
+                    }.onFailure { error ->
+                        System.err.println("保存自动传递开关失败: ${error.message}")
+                    }
+                }
                 Item("Exit Tool", onClick = ::exitApplication)
             }
         )
@@ -808,7 +820,7 @@ fun main() {
         Window(
             onCloseRequest = ::exitApplication,
             state = windowState,
-            title = "签名渠道一条龙",
+            title = "加固签名渠道工具箱",
             icon = icon
         ) {
             App()

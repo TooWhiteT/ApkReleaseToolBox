@@ -19,6 +19,12 @@ data class ReinforcementRequest(
     val inputDetailedLoo: Boolean = false
 )
 
+/** 加固任务结果；成功时 [outputApkPath] 是可继续交给签名步骤的 APK。 */
+data class ReinforcementResult(
+    val success: Boolean,
+    val outputApkPath: String? = null
+)
+
 /**
  * 负责 APK 加固命令的拼装和执行。
  *
@@ -28,42 +34,39 @@ class ReinforcementService(
     private val commandRunner: CommandRunner
 ) {
 
-    fun reinforce(request: ReinforcementRequest, log: (String) -> Unit): Boolean {
-        val command = buildReinforcementCommand(request)
+    fun reinforce(request: ReinforcementRequest, log: (String) -> Unit): ReinforcementResult {
+        val outputApk = buildOutputApk(request.needApkProtectPath)
+        val command = buildReinforcementCommand(request, outputApk)
 
         return try {
             val result = commandRunner.run(command, "ReinforcementTask") { line ->
                 log("加固输出: $line")
             }
-            if (result.isSuccess) {
+            if (result.isSuccess && outputApk.isFile) {
                 log("APK 加固成功！")
-                true
+                ReinforcementResult(success = true, outputApkPath = outputApk.absolutePath)
             } else {
-                log("APK 加固失败！错误代码：${result.exitCode}")
-                false
+                if (result.isSuccess) {
+                    log("APK 加固失败：命令执行成功，但未找到输出文件 ${outputApk.absolutePath}")
+                } else {
+                    log("APK 加固失败！错误代码：${result.exitCode}")
+                }
+                ReinforcementResult(success = false)
             }
         } catch (e: IOException) {
             e.printStackTrace()
             log("Reinforcement Error: ${e.message}")
-            false
+            ReinforcementResult(success = false)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             log("Reinforcement Error: ${e.message}")
-            false
+            ReinforcementResult(success = false)
         }
     }
 
     /** 输出文件放在输入 APK 同目录，并在原文件名后增加 `_jiagu`。 */
-    private fun buildReinforcementCommand(request: ReinforcementRequest): List<String> {
+    private fun buildReinforcementCommand(request: ReinforcementRequest, outputApk: File): List<String> {
         val inputApk = File(request.needApkProtectPath).absoluteFile
-        val outputDirectory = inputApk.parentFile ?: File(".").absoluteFile
-        val outputFileName = if (inputApk.extension.isEmpty()) {
-            "${inputApk.name}$OUTPUT_FILE_SUFFIX"
-        } else {
-            "${inputApk.nameWithoutExtension}$OUTPUT_FILE_SUFFIX.${inputApk.extension}"
-        }
-        val outputApk = File(outputDirectory, outputFileName)
-
         val cmd = mutableListOf(
             request.apkProtectShellPath,
             "$AKEY_ARGUMENT_PREFIX${request.akey}",
@@ -79,6 +82,17 @@ class ReinforcementService(
             cmd += "-v"
         }
         return cmd
+    }
+
+    private fun buildOutputApk(inputApkPath: String): File {
+        val inputApk = File(inputApkPath).absoluteFile
+        val outputDirectory = inputApk.parentFile ?: File(".").absoluteFile
+        val outputFileName = if (inputApk.extension.isEmpty()) {
+            "${inputApk.name}$OUTPUT_FILE_SUFFIX"
+        } else {
+            "${inputApk.nameWithoutExtension}$OUTPUT_FILE_SUFFIX.${inputApk.extension}"
+        }
+        return File(outputDirectory, outputFileName)
     }
 
     private companion object {

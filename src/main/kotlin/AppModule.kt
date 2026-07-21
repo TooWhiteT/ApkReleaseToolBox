@@ -5,6 +5,7 @@ import service.ApkSignerService
 import service.CommandRunner
 import service.ConfigRepository
 import service.ReinforcementService
+import service.TraySettingsRepository
 import service.VasDollyService
 
 /**
@@ -15,6 +16,7 @@ import service.VasDollyService
 val appModule = module {
     singleOf(::ConfigRepository)
     singleOf(::CommandRunner)
+    single { TraySettingsRepository() }
     singleOf(::ReinforcementService)
     singleOf(::ApkSignerService)
     singleOf(::VasDollyService)

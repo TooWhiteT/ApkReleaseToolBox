@@ -33,6 +33,12 @@ data class ApkSignRequest(
     val isV4Sign: Boolean
 )
 
+/** 签名及验证结果；成功时 [outputApkPath] 是可用于生成渠道包的已签名 APK。 */
+data class ApkSignResult(
+    val success: Boolean,
+    val outputApkPath: String? = null
+)
+
 /**
  * 负责 APK 签名业务流程：复制原包、执行 apksigner sign、执行 apksigner verify。
  */
@@ -43,14 +49,14 @@ class ApkSignerService(
     /**
      * 执行完整签名流程。
      *
-     * 返回 false 表示流程中任一步失败；详细原因通过 log 回调写入 UI 日志。
+     * 只有签名和验证都成功时才返回产物路径；详细原因通过 log 回调写入 UI 日志。
      */
-    fun sign(request: ApkSignRequest, log: (String) -> Unit): Boolean {
+    fun sign(request: ApkSignRequest, log: (String) -> Unit): ApkSignResult {
         val targetApk = copyApk(request.signTargetApkPath, log)
         if (targetApk == null) {
             log("Copy失败 ！！！")
             log("完成！！！！！")
-            return false
+            return ApkSignResult(success = false)
         }
 
         log("备份APK over")
@@ -58,7 +64,7 @@ class ApkSignerService(
         if (!runSignCommand(request, targetApk, log)) {
             log("签名失败 ！！！")
             log("完成！！！！！")
-            return false
+            return ApkSignResult(success = false)
         }
 
         log("签名APK over")
@@ -66,19 +72,33 @@ class ApkSignerService(
         if (!runVerifyCommand(request.signShellPath, targetApk, log)) {
             log("APK验证失败")
             log("完成！！！！！")
-            return false
+            return ApkSignResult(success = false)
+        }
+
+        if (!File(targetApk).isFile) {
+            log("签名失败：验证完成，但未找到签名 APK $targetApk")
+            log("完成！！！！！")
+            return ApkSignResult(success = false)
         }
 
         log("APK验证完成")
         log("完成！！！！！")
-        return true
+        return ApkSignResult(success = true, outputApkPath = targetApk)
     }
 
     private fun copyApk(sourceApkPath: String, log: (String) -> Unit): String? {
         return try {
             // 不直接修改原 APK，先在同目录生成一份带时间戳的签名目标文件。
             val sourceFile = File(sourceApkPath)
-            val targetFile = File(sourceFile.parent, "app_sign_${System.currentTimeMillis()}.apk")
+            val targetFileName = buildString {
+                append(sourceFile.nameWithoutExtension)
+                append("_${(0..100).random()}${('A'..'Z').random()}_sign")
+                if (sourceFile.extension.isNotEmpty()) {
+                    append('.')
+                    append(sourceFile.extension)
+                }
+            }
+            val targetFile = File(sourceFile.parent, targetFileName)
 
             val totalBytes = sourceFile.length()
             val buffer = ByteArray(8192)
