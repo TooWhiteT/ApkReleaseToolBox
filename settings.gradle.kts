@@ -14,4 +14,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = "BuGeJiaGu"
+rootProject.name = "ApkReleaseToolBox"
