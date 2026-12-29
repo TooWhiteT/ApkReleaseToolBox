@@ -1,0 +1,41 @@
+name: Windows MSI
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Build MSI (x64)
+        env:
+          # 让 jpackage 使用简体中文的 WiX 资源，保留中文应用名。
+          JAVA_TOOL_OPTIONS: -Duser.language=zh -Duser.country=CN
+        run: |
+          if ($env:WIX) { $env:WIX_PATH = Join-Path $env:WIX 'bin' }
+          .\gradlew.bat --no-daemon --stacktrace "-Pcompose.desktop.verbose=true" packageMsi
+
+      - name: Upload MSI
+        uses: actions/upload-artifact@v7
+        with:
+          path: build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+          archive: false

@@ -4,6 +4,14 @@
 
 入职新公司发包流程需要，多个命令行复制粘贴嫌麻烦，学了Compose又技痒就诞生了这个产品，迭代至今支持使用**百度加固**命令行工具加固后下载加固包到本地，**apk签名**，以及集成**腾讯VasDolly**多渠道生成
 
+## 用 GitHub Actions 下载安装包
+
+1. 打开仓库的 [Actions](https://github.com/TooWhiteT/ApkReleaseToolBox/actions)，选择 **Windows MSI**（x64）或 **macOS DMG**（Apple Silicon）。
+2. 点击 **Run workflow**，选择要打包的分支并运行。
+3. 构建成功后打开本次运行，在 **Artifacts** 中直接下载 `.msi` 或 `.dmg`。
+
+推送 `1.0.7` 或 `v1.0.7` 这种格式的版本标签会同时触发两个工作流。安装包版本取自 [build.gradle.kts](build.gradle.kts) 中的 `packageVersion`，打标签前请先更新该值。工作流只上传安装包到 Actions，不会自动发布 GitHub Release。
+
 ## 使用简介
 
 ### 加固配置项
