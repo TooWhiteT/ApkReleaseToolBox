@@ -91,7 +91,7 @@ private fun UiViewModel.validationChanges() = combine(
         tabIndex, needApkProtectPath, apkProtectShellPath, baiduAKEY, baiduSKEY,
         signTargetApkPath, signShellPath, keyStrokeFilePath, strokePassword, keyAlias, keyPassword,
         signV1State, signV2State, signV3State, signV4State,
-        baseApkPath, vasDollyJarPath, mode, singleChannelName, channelArrays, channelFilePath, checkChannels
+        baseApkPath, vasDollyJarPath, mode, singleChannelName, channelArrays, channelFilePath, fixedChannels
     )
 ) { checkInfo() }.distinctUntilChanged()
 
@@ -204,7 +204,7 @@ private fun ChannelFields(model: UiViewModel, height: Dp) {
         1 -> Field("渠道名（用逗号分隔）", "list", model.channelArrays.collectAsState().value.joinToString(","),
             { model.upChannels(it.split(",").toMutableList()) }, height, placeholder = "输入多个渠道名")
         2 -> PathField("渠道列表文件", model.channelFilePath, model::upChannelFilePath, height, "list")
-        3 -> FixedChannels(model.checkChannels.collectAsState().value, model::upCheckChannels)
+        3 -> FixedChannels(model, compact = height < 39.dp)
         else -> Field("渠道名", "layers", model.singleChannelName.collectAsState().value,
             model::upSingleChannel, height)
     }
@@ -227,7 +227,7 @@ private fun ChannelFields(model: UiViewModel, height: Dp) {
 private fun Stage.instructions() = when (this) {
     Stage.Protect -> "选择适用于当前系统的百度加固命令行脚本。\n\n在百度加固控制台的「帐户信息 → 个人中心」查看 AKey 和 SKey。\n\n加固文件保存在原 APK 所在目录，文件名会增加 _jiagu 后缀。"
     Stage.Sign -> "选择 Android SDK 的 build-tools 目录中的 apksigner 和密钥库文件。\n\n填写密钥库密码、密钥别名和对应的密钥密码，至少选择一个签名版本。签名在副本上完成，随后自动验证。\n\n验证成功后，可从「签名历史」切换密钥库和别名。文件改名或移动后，重新选择文件即可按内容匹配并回填密码。"
-    Stage.Channels -> "选择基准 APK 和 VasDolly.jar。单渠道直接写回基准包，其他模式在基准包所在目录生成渠道包。\n\n快速模式会跳过强校验。批量生成可启用多线程。\n\n关闭自动传递后可选择本地基准包并查看或删除渠道、查看签名方式。"
+    Stage.Channels -> "选择基准 APK 和 VasDolly.jar。单渠道直接写回基准包，其他模式在基准包所在目录生成渠道包。\n\n在「固定渠道」中点击「编辑渠道」可增删渠道或修改名称和 Value。悬停查看实际写入值，勾选状态自动保存。\n\n快速模式会跳过强校验。批量生成可启用多线程。\n\n关闭自动传递后可选择本地基准包并查看或删除渠道、查看签名方式。"
 }
 
 @Composable

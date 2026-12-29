@@ -1,3 +1,4 @@
+import bean.FixedChannelBean
 import bean.SignConfigBean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -26,7 +27,8 @@ class SigningIntegrationTest {
     private fun model() = UiViewModel(
         ConfigRepository(settings.path, folder.resolve("protect.json").path, folder.resolve("channel.json").path),
         ReinforcementService(runner), ApkSignerService(runner), VasDollyService(runner),
-        runner, TraySettingsRepository(prefs), SignHistoryRepository(index, store)
+        runner, TraySettingsRepository(prefs), SignHistoryRepository(index, store),
+        FixedChannelRepository(folder.resolve("fixed_channels.json"))
     )
 
     @AfterTest
@@ -107,8 +109,7 @@ class SigningIntegrationTest {
         assertFalse(settings.readText().contains("test-private"))
     }
 
-    @Test
-    fun verifiedSigningRestoresAfterRestartAndWrongPasswordDoesNotReplaceIt() = runBlocking {
+    private suspend fun signFixture(): UiViewModel {
         val sdk = File(System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: "")
         val tools = sdk.resolve("build-tools").listFiles()?.filter { it.resolve("apksigner").isFile }
             ?.maxByOrNull { it.name }
@@ -139,6 +140,44 @@ class SigningIntegrationTest {
         awaitCondition { model.logMsg.isNotEmpty() && !model.taskState.value }
         assertEquals("release", model.signHistory.value.single().alias, model.logMsg.joinToString())
         assertTrue(model.logMsg.any { "APK 验证成功" in it.message })
+        return model
+    }
+
+    @Test
+    fun fixedChannelsAreWrittenWithTheSelectedValuesAtTaskStart() = runBlocking {
+        val model = signFixture()
+        val jar = File("commandjar/VasDolly.jar").absolutePath
+        val signed = folder.listFiles()!!.single { it.name.endsWith("_sign.apk") }
+        val channels = listOf(
+            FixedChannelBean("a", "华为渠道", "hw_custom", true),
+            FixedChannelBean("b", "内部测试", "qa_custom", true),
+            FixedChannelBean("c", "不生成", "skip")
+        )
+        model.saveFixedChannels(channels) { assertNull(it) }.join()
+        model.updateTabIndex(2)
+        model.upBaseApkPath(signed.path)
+        model.upVasDollyJarPath(jar)
+        model.upMode(3)
+        awaitCondition { model.tabIndex.value == 2 && model.mode.value == 3 && model.checkInfo().first }
+        model.clearMsg()
+        model.startTask()
+        model.toggleAllFixedChannels().join()
+        awaitCondition { model.logMsg.isNotEmpty() && !model.taskState.value }
+        assertTrue(model.logMsg.any { "多渠道生成脚本执行成功" in it.message }, model.logMsg.joinToString())
+        val outputs = folder.walkTopDown().filter { it.extension == "apk" && it != signed && it.name != "input.apk" }.toList()
+        assertEquals(2, outputs.size, model.logMsg.joinToString())
+        val actual = outputs.map {
+            val read = runner.run(listOf("java", "-jar", jar, "get", "-c", it.path), "ReadChannel")
+            assertTrue(read.isSuccess, read.output)
+            read.output.lineSequence().single { line -> line.startsWith("Channel: ") }
+                .removePrefix("Channel: ").substringBefore(",len=")
+        }
+        assertEquals(setOf("hw_custom", "qa_custom"), actual.toSet())
+    }
+
+    @Test
+    fun verifiedSigningRestoresAfterRestartAndWrongPasswordDoesNotReplaceIt() = runBlocking {
+        val model = signFixture()
         val output = model.logMsg.joinToString() + index.readText() + settings.readText()
         assertFalse("test-store" in output || "test-private" in output)
 

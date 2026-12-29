@@ -4,6 +4,7 @@ import org.koin.dsl.module
 import service.ApkSignerService
 import service.CommandRunner
 import service.ConfigRepository
+import service.FixedChannelRepository
 import service.ReinforcementService
 import service.SignHistoryRepository
 import service.TraySettingsRepository
@@ -16,6 +17,7 @@ import service.VasDollyService
  */
 val appModule = module {
     single { ConfigRepository() }
+    single { FixedChannelRepository() }
     single { SignHistoryRepository() }
     singleOf(::CommandRunner)
     single { TraySettingsRepository() }

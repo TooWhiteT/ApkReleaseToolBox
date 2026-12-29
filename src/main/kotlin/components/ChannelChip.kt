@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -27,7 +28,8 @@ internal fun CheckTile(
         modifier.height(if (compact) 34.dp else 38.dp).clip(shape)
             .background(if (checked) Ink.soft else Color.White)
             .border(1.dp, if (checked) Color(0xFFB1CCFF) else Ink.border, shape)
-            .hand().toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+            .hand().toggleable(checked, role = Role.Checkbox, onValueChange = onChange)
+            .padding(horizontal = if (compact) 5.dp else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 9.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -39,6 +41,7 @@ internal fun CheckTile(
         ) {
             if (checked) Icon(Icons.Default.Check, null, Modifier.size(13.dp), Color.White)
         }
-        Text(title, color = if (checked) Ink.blue else Ink.text, fontSize = if (compact) 13.sp else 14.sp)
+        Text(title, color = if (checked) Ink.blue else Ink.text, fontSize = if (compact) 13.sp else 14.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

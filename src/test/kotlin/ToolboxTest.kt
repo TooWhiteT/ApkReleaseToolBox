@@ -2,6 +2,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import bean.FixedChannelBean
 import bean.LogMessageBean
 import service.*
 import java.util.UUID
@@ -14,12 +15,13 @@ class ToolboxTest {
     // 测试使用临时目录、独立的偏好节点和内存凭据，不读写真实发布配置。
     private val folder = createTempDirectory("apk-toolbox-ui").toFile()
     private val history = SignHistoryRepository(folder.resolve("history.json"), TestPasswordStore())
+    private val channels = FixedChannelRepository(folder.resolve("fixed_channels.json"))
     private val prefs = Preferences.userRoot().node("apk-toolbox-test-${UUID.randomUUID()}")
     private val settings = TraySettingsRepository(prefs)
     private val runner = CommandRunner()
     private val model = UiViewModel(
-        ConfigRepository(folder.resolve("sign.json").path), ReinforcementService(runner), ApkSignerService(runner),
-        VasDollyService(runner), runner, settings, history
+        ConfigRepository(folder.resolve("sign.json").path, folder.resolve("protect.json").path, folder.resolve("channel.json").path),
+        ReinforcementService(runner), ApkSignerService(runner), VasDollyService(runner), runner, settings, history, channels
     )
 
     @AfterTest
@@ -125,6 +127,97 @@ class ToolboxTest {
         }
     }
 
+    private fun ComposeUiTest.openFixedChannels() {
+        mount()
+        onNodeWithText("渠道生成").performClick()
+        waitUntil(timeoutMillis = 3000) { model.tabIndex.value == 2 }
+        onNodeWithText("固定渠道").performClick()
+        waitUntil(timeoutMillis = 3000) { model.mode.value == 3 }
+    }
+
+    @Test
+    fun fixedChannelEditsKeepSelectionsAndWriteTheNewValue() = runDesktopComposeUiTest(1000, 920) {
+        openFixedChannels()
+        onNodeWithText("华为").performClick()
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues == listOf("bg_and_huawei") }
+        assertEquals(model.fixedChannels.value, channels.load(emptyList()))
+        onNodeWithText("编辑渠道").performClick()
+        onNodeWithText("编辑固定渠道").assertIsDisplayed()
+        onNodeWithContentDescription("第 10 行显示名称").assertIsDisplayed()
+        onNodeWithContentDescription("第 5 行显示名称").performTextReplacement(" 华为市场 ")
+        onNodeWithContentDescription("第 5 行渠道 Value").performTextReplacement(" release_hw ")
+        onNodeWithContentDescription("删除第 2 行").performClick()
+        onNodeWithText("添加渠道").performClick()
+        onNodeWithContentDescription("第 10 行显示名称").performTextReplacement("内部测试")
+        onNodeWithContentDescription("第 10 行渠道 Value").performTextReplacement("internal")
+        onNodeWithText("保存").performClick()
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues == listOf("release_hw") }
+        onNodeWithText("华为市场").assertIsOn()
+        onNodeWithText("360").assertDoesNotExist()
+        onNodeWithText("内部测试").assertIsOff().performClick()
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues == listOf("release_hw", "internal") }
+        assertEquals(model.fixedChannels.value, channels.load(listOf("bg_and_360")))
+        onNodeWithText("编辑渠道").performClick()
+        onNodeWithContentDescription("删除第 4 行").performClick()
+        onNodeWithText("保存").performClick()
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues == listOf("internal") }
+        assertEquals(9, channels.load(emptyList()).size)
+    }
+
+    @Test
+    fun channelDraftValidationCancelAndRestoreDefaults() = runDesktopComposeUiTest(960, 720) {
+        openFixedChannels()
+        onNodeWithText("小米").performClick()
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues == listOf("bg_and_xiaomi") }
+        val original = channels.load(emptyList())
+        onNodeWithText("编辑渠道").performClick()
+        onNodeWithContentDescription("第 1 行渠道 Value").performTextReplacement("bg_and_360")
+        onNodeWithText("保存").performClick()
+        onNodeWithText("第 2 行渠道 Value 重复").assertIsDisplayed()
+        onNodeWithText("取消").performClick()
+        assertEquals(original, channels.load(emptyList()))
+        onNodeWithText("编辑渠道").performClick()
+        onNodeWithContentDescription("第 1 行显示名称").performTextReplacement("自定义")
+        onNodeWithText("保存").performClick()
+        waitUntil(timeoutMillis = 3000) { model.fixedChannels.value.first().name == "自定义" }
+        onNodeWithText("编辑渠道").performClick()
+        onNodeWithText("恢复默认").performClick()
+        onNodeWithText("返回编辑").performClick()
+        onNodeWithText("恢复默认").performClick()
+        onNodeWithText("确认恢复").performClick()
+        assertEquals("自定义", channels.load(emptyList()).first().name)
+        onNodeWithText("保存").performClick()
+        waitUntil(timeoutMillis = 3000) { model.fixedChannels.value == FixedChannelBean.defaults }
+        assertEquals(FixedChannelBean.defaults, channels.load(listOf("bg_and_xiaomi")))
+        onNodeWithText("小米").assertIsOff()
+    }
+
+    @Test
+    fun fixedChannelsMigrateOnceAndSupportLongListsAtMinimumSize() = runDesktopComposeUiTest(480, 420) {
+        folder.resolve("channel.json").writeText("""{"mode":3,"checkChannels":["bg_and_huawei"]}""")
+        model.loadVasDollyConfig()
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues == listOf("bg_and_huawei") }
+        mount()
+        onNodeWithText("渠道生成").performClick()
+        waitUntil(timeoutMillis = 3000) { model.tabIndex.value == 2 }
+        onRoot().performTouchInput { swipeUp(startY = 395f, endY = 125f, durationMillis = 680) }
+        onNodeWithText("编辑渠道").assertIsDisplayed().performClick()
+        onNodeWithText("添加渠道").assertIsDisplayed().performClick()
+        onNodeWithContentDescription("第 11 行显示名称").assertIsDisplayed().performTextReplacement("测试渠道长名称")
+        onNodeWithContentDescription("第 11 行渠道 Value").performTextReplacement("new_channel")
+        onNodeWithText("保存").assertIsDisplayed().performClick()
+        waitUntil(timeoutMillis = 3000) { model.fixedChannels.value.size == 11 }
+        onNodeWithText("全选").assertIsDisplayed().performClick()
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues.size == 11 }
+        assertTrue(channels.load(emptyList()).all { it.isSelected })
+        model.loadVasDollyConfig()
+        onNodeWithText("取消全选").performClick()
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues.isEmpty() }
+        val reloaded = channels.load(listOf("bg_and_huawei"))
+        assertTrue(reloaded.none { it.isSelected })
+        assertEquals("new_channel", reloaded.last().value)
+    }
+
     @Test
     fun formsUseViewModelStateAcrossPages() = runDesktopComposeUiTest(1000, 1000) {
         mount()
@@ -145,11 +238,11 @@ class ToolboxTest {
         onNodeWithContentDescription("渠道列表文件").assertIsDisplayed()
         onNodeWithText("固定渠道").performClick()
         onNodeWithText("华为").performClick()
-        waitUntil(timeoutMillis = 3000) { model.checkChannels.value == listOf("bg_and_huawei") }
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues == listOf("bg_and_huawei") }
         onNodeWithText("全选").performClick()
-        waitUntil(timeoutMillis = 3000) { model.checkChannels.value.size == 10 }
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues.size == 10 }
         onNodeWithText("取消全选").performClick()
-        waitUntil(timeoutMillis = 3000) { model.checkChannels.value.isEmpty() }
+        waitUntil(timeoutMillis = 3000) { model.selectedChannelValues.isEmpty() }
         onNodeWithText("快速模式").performClick()
         onNodeWithText("多线程").performClick()
         waitUntil(timeoutMillis = 3000) { model.isFastMode.value && model.isMultiThreaded.value }

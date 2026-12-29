@@ -6,6 +6,27 @@ import bean.SignConfigBean
 import bean.VasDollyConfigBean
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+
+/** 在同一目录写完临时文件再替换，避免中途失败损坏原配置。 */
+internal fun File.writeTextAtomically(content: String) {
+    val target = toPath().toAbsolutePath()
+    Files.createDirectories(target.parent)
+    val temp = Files.createTempFile(target.parent, name, ".tmp")
+    try {
+        Files.writeString(temp, content)
+        try {
+            Files.move(temp, target, REPLACE_EXISTING, ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(temp, target, REPLACE_EXISTING)
+        }
+    } finally {
+        Files.deleteIfExists(temp)
+    }
+}
 
 /**
  * 管理本地配置文件的读写和 JSON 序列化。

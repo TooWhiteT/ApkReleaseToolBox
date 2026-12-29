@@ -8,10 +8,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.PrivateKey
@@ -124,19 +120,7 @@ class SignHistoryRepository(
 
     private fun save(entries: List<SignHistoryEntry>) {
         if (_entries.value == entries) return
-        val target = file.toPath().toAbsolutePath()
-        Files.createDirectories(target.parent)
-        val temp = Files.createTempFile(target.parent, "sign_history", ".tmp")
-        try {
-            Files.writeString(temp, Json.encodeToString(entries))
-            try {
-                Files.move(temp, target, REPLACE_EXISTING, ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp, target, REPLACE_EXISTING)
-            }
-            _entries.value = entries
-        } finally {
-            Files.deleteIfExists(temp)
-        }
+        file.writeTextAtomically(Json.encodeToString(entries))
+        _entries.value = entries
     }
 }

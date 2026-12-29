@@ -54,7 +54,7 @@ compose.desktop {
             modules("java.prefs", "jdk.unsupported", "jdk.crypto.ec")
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "加固签名渠道工具箱"
-            packageVersion = "1.0.6"
+            packageVersion = "1.0.7"
             // 转换工具 https://convertico.com/
             windows {
                 iconFile.set(project.file("src/main/resources/icon/app_icon.ico"))

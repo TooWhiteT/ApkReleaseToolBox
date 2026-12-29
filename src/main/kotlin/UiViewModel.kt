@@ -1,6 +1,7 @@
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import bean.FixedChannelBean
 import bean.LogMessageBean
 import bean.ReinforcementConfigBean
 import bean.SignConfigBean
@@ -20,6 +21,7 @@ import service.ApkSignResult
 import service.ApkSignerService
 import service.CommandRunner
 import service.ConfigRepository
+import service.FixedChannelRepository
 import service.ReinforcementRequest
 import service.ReinforcementService
 import service.SignHistoryEntry
@@ -43,7 +45,8 @@ class UiViewModel(
     private val vasDollyService: VasDollyService,
     private val commandRunner: CommandRunner,
     private val traySettingsRepository: TraySettingsRepository,
-    private val signHistoryRepository: SignHistoryRepository
+    private val signHistoryRepository: SignHistoryRepository,
+    private val fixedChannelRepository: FixedChannelRepository
 ) : ViewModel() {
 
     private val _tabIndex = MutableStateFlow(0)
@@ -238,8 +241,12 @@ class UiViewModel(
     private val _channelArrays = MutableStateFlow<MutableList<String>>(mutableListOf())
     val channelArrays: StateFlow<MutableList<String>> = _channelArrays
 
-    private val _checkChannels = MutableStateFlow<List<String>>(mutableListOf())
-    val checkChannels: StateFlow<List<String>> = _checkChannels
+    // 加载、勾选和编辑在同一队列中读写，以免快速连点覆盖前一次选择。
+    private val channelIO = Dispatchers.IO.limitedParallelism(1)
+    private val _fixedChannels = MutableStateFlow(FixedChannelBean.defaults)
+    val fixedChannels: StateFlow<List<FixedChannelBean>> = _fixedChannels
+    val selectedChannelValues: List<String>
+        get() = fixedChannels.value.filter { it.isSelected }.map { it.value }
 
     private val _singleChannelName = MutableStateFlow("")
     val singleChannelName: StateFlow<String> = _singleChannelName
@@ -283,9 +290,32 @@ class UiViewModel(
         }
     }
 
-    fun upCheckChannels(list: List<String>) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _checkChannels.emit(list)
+    fun toggleFixedChannel(id: String) = updateFixedChannels { channels ->
+        channels.map { if (it.id == id) it.copy(isSelected = !it.isSelected) else it }
+    }
+
+    fun toggleAllFixedChannels() = updateFixedChannels { channels ->
+        val selectAll = channels.any { !it.isSelected }
+        channels.map { it.copy(isSelected = selectAll) }
+    }
+
+    fun saveFixedChannels(channels: List<FixedChannelBean>, onResult: (String?) -> Unit) =
+        updateFixedChannels(onResult) { channels }
+
+    private fun updateFixedChannels(
+        onResult: ((String?) -> Unit)? = null,
+        update: (List<FixedChannelBean>) -> List<FixedChannelBean>
+    ) = viewModelScope.launch(channelIO) {
+        val error = try {
+            _fixedChannels.value = fixedChannelRepository.save(update(_fixedChannels.value))
+            null
+        } catch (e: Exception) {
+            "固定渠道未保存，${e.message ?: "请检查配置文件权限"}"
+        }
+        if (onResult != null) {
+            withContext(Dispatchers.Main) { onResult(error) }
+        } else if (error != null) {
+            insertMsg(error)
         }
     }
 
@@ -380,12 +410,17 @@ class UiViewModel(
     }
 
     fun loadVasDollyConfig() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val infoBean = configRepository.loadVasDollyConfig()
+        viewModelScope.launch(channelIO) {
+            val infoBean = runCatching { configRepository.loadVasDollyConfig() }.getOrElse {
+                insertMsg("读取多渠道配置失败，请重新配置渠道工具")
+                VasDollyConfigBean()
+            }
+            runCatching { fixedChannelRepository.load(infoBean.checkChannels.orEmpty()) }
+                .onSuccess { _fixedChannels.value = it }
+                .onFailure { insertMsg("读取固定渠道失败，${it.message}") }
 
             _baseApkPath.emit(infoBean.baseApkPath ?: "")
             _vasDollyJarPath.emit(infoBean.vasDollyJarPath ?: "")
-            _checkChannels.emit(infoBean.checkChannels ?: listOf())
             _mode.emit(infoBean.mode)
             _singleChannelName.emit(infoBean.singleChannelName ?: "")
             _channelArrays.emit(infoBean.channelArrays?.toMutableList() ?: mutableListOf())
@@ -433,7 +468,6 @@ class UiViewModel(
             singleChannelName = _singleChannelName.value,
             channelArrays = _channelArrays.value,
             channelFilePath = _channelFilePath.value,
-            checkChannels = _checkChannels.value,
             isMultiThreaded = _isMultiThreaded.value,
             isFastMode = _isFastMode.value
         )
@@ -541,8 +575,8 @@ class UiViewModel(
                 }
             }
             3 -> {
-                if (checkChannels.value.isEmpty()) {
-                    return false to "渠道名不能为空"
+                if (fixedChannels.value.none { it.isSelected }) {
+                    return false to "请至少选择一个渠道"
                 }
             }
         }
@@ -564,14 +598,15 @@ class UiViewModel(
         }
         val automaticTransferEnabled = traySettingsRepository.autoTransferEnabled.value
         val tab = tabIndex.value
-        // 在启动时固定签名配置，防止加固期间的表单修改影响当前任务及其历史记录。
+        // 固定本次任务的签名和渠道配置。后续编辑只影响下一次打包。
         val signing = buildApkSignRequest()
+        val channels = buildVasDollyRequest()
         val expectedSha256 = selectedSha256
         taskJob = viewModelScope.launch(Dispatchers.IO) {
             _taskState.value = true
             try {
                 when {
-                    automaticTransferEnabled -> runAutomaticTransfer(signing, expectedSha256)
+                    automaticTransferEnabled -> runAutomaticTransfer(signing, expectedSha256, channels)
                     tab == 0 -> {
                         saveReinforcementConfig()
                         reinforcementService.reinforce(buildReinforcementRequest(), ::insertMsg)
@@ -579,7 +614,7 @@ class UiViewModel(
                     tab == 1 -> signAndRemember(signing, expectedSha256)
                     tab == 2 -> {
                         saveVasDollyConfig()
-                        vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
+                        vasDollyService.putChannel(channels, ::insertMsg)
                     }
                     else -> insertMsg("未知任务类型")
                 }
@@ -620,7 +655,9 @@ class UiViewModel(
         return result
     }
 
-    private suspend fun runAutomaticTransfer(signing: ApkSignRequest, expectedSha256: String?) {
+    private suspend fun runAutomaticTransfer(
+        signing: ApkSignRequest, expectedSha256: String?, channels: VasDollyRequest
+    ) {
         insertMsg("自动流转开始：加固 → 签名 → 多渠道")
         saveReinforcementConfig()
         saveVasDollyConfig()
@@ -651,7 +688,7 @@ class UiViewModel(
         insertMsg("已传递到多渠道基准包：$signedApkPath")
 
         insertMsg("[3/3] 开始生成渠道包")
-        val channelSuccess = vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
+        val channelSuccess = vasDollyService.putChannel(channels.copy(baseApkPath = signedApkPath), ::insertMsg)
         currentCoroutineContext().ensureActive()
         if (!channelSuccess) {
             insertMsg("自动流转已中断：多渠道生成失败")
@@ -755,9 +792,9 @@ class UiViewModel(
             vasDollyJarPath = vasDollyJarPath.value,
             mode = mode.value,
             singleChannelName = singleChannelName.value,
-            channelArrays = channelArrays.value,
+            channelArrays = channelArrays.value.toList(),
             channelFilePath = channelFilePath.value,
-            checkChannels = checkChannels.value,
+            checkChannels = selectedChannelValues,
             isFastMode = isFastMode.value,
             isMultiThreaded = isMultiThreaded.value
         )

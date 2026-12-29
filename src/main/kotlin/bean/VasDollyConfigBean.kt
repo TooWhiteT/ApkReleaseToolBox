@@ -41,7 +41,7 @@ data class VasDollyConfigBean(
     var channelFilePath: String? = null,
 
     /**
-     * 固定渠道 勾选
+     * 仅在首次初始化固定渠道时读取旧版勾选值。
      */
     var checkChannels: List<String>? = null,
 
