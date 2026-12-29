@@ -4,6 +4,16 @@
 
 入职新公司发包流程需要，多个命令行复制粘贴嫌麻烦，学了Compose又技痒就诞生了这个产品，迭代至今支持使用**百度加固**命令行工具加固后下载加固包到本地，**apk签名**，以及集成**腾讯VasDolly**多渠道生成
 
+## 界面预览
+
+开启「自动传递」后，点击「启动流水线」即可依次完成 APK 加固、签名与验签、渠道包生成。截图中的配置和日志均为示例，点击图片可查看大图。
+
+[![APK 加固页面，已开启自动传递，下方显示各步骤的运行日志](docs/screenshots/protection.png)](docs/screenshots/protection.png)
+
+| APK 签名 | 渠道生成 |
+| :---: | :---: |
+| [![选择密钥库和签名版本，支持切换签名历史](docs/screenshots/signing.png)](docs/screenshots/signing.png) | [![勾选固定渠道并开启多线程生成渠道包](docs/screenshots/channels.png)](docs/screenshots/channels.png) |
+
 ## 用 GitHub Actions 下载安装包
 
 1. 打开仓库的 [Actions](https://github.com/TooWhiteT/ApkReleaseToolBox/actions)，选择 **Windows MSI**（x64）或 **macOS DMG**（Apple Silicon）。
