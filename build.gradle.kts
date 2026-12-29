@@ -28,6 +28,8 @@ dependencies {
     implementation("io.insert-koin:koin-compose")
     implementation("io.insert-koin:koin-compose-viewmodel")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+    implementation("com.github.javakeyring:java-keyring:1.0.4")
 
     testImplementation(kotlin("test-junit"))
     testImplementation("org.jetbrains.compose.ui:ui-test-junit4:${property("compose.version")}")
@@ -49,6 +51,7 @@ compose.desktop {
         mainClass = "MainKt"
 
         nativeDistributions {
+            modules("java.prefs", "jdk.unsupported", "jdk.crypto.ec")
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "加固签名渠道工具箱"
             packageVersion = "1.0.6"

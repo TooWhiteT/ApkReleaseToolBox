@@ -5,6 +5,7 @@ import service.ApkSignerService
 import service.CommandRunner
 import service.ConfigRepository
 import service.ReinforcementService
+import service.SignHistoryRepository
 import service.TraySettingsRepository
 import service.VasDollyService
 
@@ -14,7 +15,8 @@ import service.VasDollyService
  * 当前只注册桌面端主流程需要的配置仓库、命令执行器、业务服务和主 ViewModel。
  */
 val appModule = module {
-    singleOf(::ConfigRepository)
+    single { ConfigRepository() }
+    single { SignHistoryRepository() }
     singleOf(::CommandRunner)
     single { TraySettingsRepository() }
     singleOf(::ReinforcementService)

@@ -69,6 +69,7 @@ internal fun Label(text: String, small: Boolean = true) {
 internal fun Field(
     label: String, icon: String, value: String, onChange: (String) -> Unit, height: Dp,
     modifier: Modifier = Modifier, secret: Boolean = false, placeholder: String = "请输入$label",
+    labelAction: (@Composable () -> Unit)? = null,
     onFile: ((String) -> Unit)? = null
 ) {
     var visible by remember(label) { mutableStateOf(false) }
@@ -78,7 +79,10 @@ internal fun Field(
     val shape = RoundedCornerShape(9.dp)
     val size = if (height >= 42.dp) 14.sp else 13.sp
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (height >= 42.dp) 10.dp else 7.dp)) {
-        Label(label, height < 42.dp)
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Label(label, height < 42.dp)
+            labelAction?.invoke()
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val drop = if (onFile != null) Modifier.fileDrop({ dragging = it }, onFile) else Modifier
             Row(

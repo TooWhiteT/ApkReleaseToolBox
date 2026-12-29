@@ -136,9 +136,9 @@ class ApkSignerService(
                 "--ks-key-alias",
                 request.keyAlias,
                 "--ks-pass",
-                "pass:${request.strokePassword}",
+                "stdin",
                 "--key-pass",
-                "pass:${request.keyPassword}",
+                "stdin",
                 "--v1-signing-enabled",
                 if (request.isV1Sign) "true" else "false",
                 "--v2-signing-enabled",
@@ -149,7 +149,8 @@ class ApkSignerService(
                 if (request.isV4Sign) "true" else "false",
                 targetApk
             )
-            val result = commandRunner.run(command, "SignTask") { line ->
+            // apksigner 按密钥库密码、私钥密码的顺序读取两行，避免密码进入命令行和日志。
+            val result = commandRunner.run(command, "SignTask", listOf(request.strokePassword, request.keyPassword)) { line ->
                 log("签名输出: $line")
             }
             if (result.isSuccess) {

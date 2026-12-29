@@ -9,19 +9,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import service.ApkSignRequest
+import service.ApkSignResult
 import service.ApkSignerService
 import service.CommandRunner
 import service.ConfigRepository
 import service.ReinforcementRequest
 import service.ReinforcementService
+import service.SignHistoryEntry
+import service.SignHistoryRepository
+import service.SignPasswords
 import service.TraySettingsRepository
 import service.VasDollyRequest
 import service.VasDollyService
+import service.keyStoreSha256
 
 /**
  * 主页面状态容器。
@@ -35,7 +42,8 @@ class UiViewModel(
     private val apkSignerService: ApkSignerService,
     private val vasDollyService: VasDollyService,
     private val commandRunner: CommandRunner,
-    private val traySettingsRepository: TraySettingsRepository
+    private val traySettingsRepository: TraySettingsRepository,
+    private val signHistoryRepository: SignHistoryRepository
 ) : ViewModel() {
 
     private val _tabIndex = MutableStateFlow(0)
@@ -104,6 +112,10 @@ class UiViewModel(
     private val _keyPassword = MutableStateFlow("")
     val keyPassword: StateFlow<String> = _keyPassword
 
+    val signHistory = signHistoryRepository.entries
+    private var lookupJob: Job? = null
+    private var selectedSha256: String? = null
+
     private val _signV1State = MutableStateFlow(false)
     val signV1State: StateFlow<Boolean> = _signV1State
 
@@ -129,27 +141,63 @@ class UiViewModel(
     }
 
     fun upKeyStrokeFilePath(path: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _keyStrokeFilePath.emit(path)
+        selectKeyStore(path, typing = true)
+    }
+
+    fun selectKeyStore(path: String, history: SignHistoryEntry? = null, typing: Boolean = false) {
+        lookupJob?.cancel()
+        selectedSha256 = null
+        _keyStrokeFilePath.value = path
+        _strokePassword.value = ""
+        _keyAlias.value = ""
+        _keyPassword.value = ""
+        if (path.isBlank()) return
+
+        lookupJob = viewModelScope.launch {
+            // 手输路径时等待输入暂停。浏览、拖入和下拉选择立即匹配。
+            if (typing) delay(200)
+            val sha256 = withContext(Dispatchers.IO) {
+                runCatching { keyStoreSha256(path) }.getOrNull()
+            }
+            if (sha256 == null) {
+                if (!typing) insertMsg("密钥库文件不存在或无法读取，请重新选择文件")
+                return@launch
+            }
+            if (history != null && sha256 != history.fileSha256) {
+                insertMsg("历史路径中的密钥库已更换，请重新选择文件")
+                return@launch
+            }
+            selectedSha256 = sha256
+            val entry = withContext(Dispatchers.IO) {
+                runCatching { signHistoryRepository.match(sha256, path, history?.alias) }
+            }.getOrElse {
+                insertMsg("无法读取或更新签名历史，请手动填写签名信息")
+                return@launch
+            } ?: return@launch
+            val passwords = withContext(Dispatchers.IO) { signHistoryRepository.passwords(entry) }
+            _keyAlias.value = entry.alias
+            if (passwords != null) {
+                _strokePassword.value = passwords.storePassword
+                _keyPassword.value = passwords.keyPassword
+            } else {
+                insertMsg("未能从系统凭据库读取签名密码，请手动填写")
+            }
         }
     }
 
     fun upStrokePassword(path: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _strokePassword.emit(path)
-        }
+        lookupJob?.cancel()
+        _strokePassword.value = path
     }
 
     fun upKeyAlias(path: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _keyAlias.emit(path)
-        }
+        lookupJob?.cancel()
+        _keyAlias.value = path
     }
 
     fun upKeyPassword(path: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _keyPassword.emit(path)
-        }
+        lookupJob?.cancel()
+        _keyPassword.value = path
     }
 
     fun upSignV1State(state: Boolean) {
@@ -297,19 +345,37 @@ class UiViewModel(
     }
 
     fun loadSignConfig() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val infoBean = configRepository.loadSignConfig()
+        viewModelScope.launch {
+            val infoBean = withContext(Dispatchers.IO) {
+                runCatching { configRepository.loadSignConfig() }
+            }.getOrElse {
+                insertMsg("读取签名配置失败，请重新配置签名工具")
+                SignConfigBean()
+            }
 
             _signTargetApkPath.emit(infoBean.signTargetApkPath ?: "")
             _signShellPath.emit(infoBean.signShellPath ?: "")
-            _keyStrokeFilePath.emit(infoBean.keyStrokeFilePath ?: "")
-            _strokePassword.emit(infoBean.strokePassword ?: "")
-            _keyAlias.emit(infoBean.keyAlias ?: "")
-            _keyPassword.emit(infoBean.keyPassword ?: "")
             _signV1State.emit(infoBean.isV1Sign)
             _signV2State.emit(infoBean.isV2Sign)
             _signV3State.emit(infoBean.isV3Sign)
             _signV4State.emit(infoBean.isV4Sign)
+
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    signHistoryRepository.load()
+                    if (infoBean.strokePassword != null && infoBean.keyPassword != null) {
+                        if (signHistoryRepository.importLegacy(infoBean)) {
+                            configRepository.saveSignConfig(infoBean)
+                        } else {
+                            insertMsg("旧签名配置未迁移，请检查密钥库、密码及系统凭据库")
+                        }
+                    }
+                }
+            }.onFailure { insertMsg("读取或迁移签名历史失败，原有记录已保留") }
+            if (lookupJob == null && keyStrokeFilePath.value.isBlank()) {
+                val last = signHistory.value.firstOrNull()
+                selectKeyStore(last?.path ?: infoBean.keyStrokeFilePath.orEmpty(), last)
+            }
         }
     }
 
@@ -329,10 +395,6 @@ class UiViewModel(
         }
     }
 
-    fun saveSignConfig() {
-        configRepository.saveSignConfig(buildSignConfig())
-    }
-
     fun saveReinforcementConfig() {
         configRepository.saveReinforcementConfig(buildReinforcementConfig())
     }
@@ -350,18 +412,16 @@ class UiViewModel(
         )
     }
 
-    private fun buildSignConfig(): SignConfigBean {
+    private fun ApkSignRequest.toConfig(): SignConfigBean {
         return SignConfigBean(
-            signTargetApkPath = _signTargetApkPath.value,
-            signShellPath = _signShellPath.value,
-            keyStrokeFilePath = _keyStrokeFilePath.value,
-            strokePassword = _strokePassword.value,
-            keyAlias = _keyAlias.value,
-            keyPassword = _keyPassword.value,
-            isV1Sign = signV1State.value,
-            isV2Sign = signV2State.value,
-            isV3Sign = signV3State.value,
-            isV4Sign = signV4State.value
+            signTargetApkPath = signTargetApkPath,
+            signShellPath = signShellPath,
+            keyStrokeFilePath = keyStrokeFilePath,
+            keyAlias = keyAlias,
+            isV1Sign = isV1Sign,
+            isV2Sign = isV2Sign,
+            isV3Sign = isV3Sign,
+            isV4Sign = isV4Sign
         )
     }
 
@@ -503,13 +563,25 @@ class UiViewModel(
             return
         }
         val automaticTransferEnabled = traySettingsRepository.autoTransferEnabled.value
+        val tab = tabIndex.value
+        // 在启动时固定签名配置，防止加固期间的表单修改影响当前任务及其历史记录。
+        val signing = buildApkSignRequest()
+        val expectedSha256 = selectedSha256
         taskJob = viewModelScope.launch(Dispatchers.IO) {
             _taskState.value = true
             try {
-                if (automaticTransferEnabled) {
-                    runAutomaticTransfer()
-                } else {
-                    runCurrentTabTask()
+                when {
+                    automaticTransferEnabled -> runAutomaticTransfer(signing, expectedSha256)
+                    tab == 0 -> {
+                        saveReinforcementConfig()
+                        reinforcementService.reinforce(buildReinforcementRequest(), ::insertMsg)
+                    }
+                    tab == 1 -> signAndRemember(signing, expectedSha256)
+                    tab == 2 -> {
+                        saveVasDollyConfig()
+                        vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
+                    }
+                    else -> insertMsg("未知任务类型")
                 }
             } catch (_: CancellationException) {
                 insertMsg("任务已停止")
@@ -520,28 +592,37 @@ class UiViewModel(
         }
     }
 
-    private fun runCurrentTabTask() {
-        when (tabIndex.value) {
-            0 -> {
-                saveReinforcementConfig()
-                reinforcementService.reinforce(buildReinforcementRequest(), ::insertMsg)
-            }
-            1 -> {
-                saveSignConfig()
-                apkSignerService.sign(buildApkSignRequest(), ::insertMsg)
-            }
-            2 -> {
-                saveVasDollyConfig()
-                vasDollyService.putChannel(buildVasDollyRequest(), ::insertMsg)
-            }
-            else -> insertMsg("未知任务类型")
+    private suspend fun signAndRemember(request: ApkSignRequest, expectedSha256: String?): ApkSignResult {
+        val path = request.keyStrokeFilePath
+        val sha256 = runCatching { keyStoreSha256(path) }.getOrElse {
+            insertMsg("无法读取密钥库，请重新选择文件")
+            return ApkSignResult(false)
         }
+        if (expectedSha256 != null && sha256 != expectedSha256) {
+            insertMsg("密钥库文件已变化，请重新选择文件后再签名")
+            return ApkSignResult(false)
+        }
+        val result = apkSignerService.sign(request, ::insertMsg)
+        currentCoroutineContext().ensureActive()
+        if (!result.success) return result
+
+        // 历史存储失败不应阻断已验签产物进入渠道步骤。
+        runCatching {
+            check(sha256 == keyStoreSha256(path))
+            val saved = signHistoryRepository.remember(
+                SignHistoryEntry(sha256, path, request.keyAlias),
+                SignPasswords(request.strokePassword, request.keyPassword)
+            )
+            if (!saved) insertMsg("系统凭据库不可用，签名密码仅在本次运行期间有效")
+        }.onFailure { insertMsg("签名成功，但未能保存签名历史") }
+        runCatching { configRepository.saveSignConfig(request.toConfig()) }
+            .onFailure { insertMsg("保存签名配置失败") }
+        return result
     }
 
-    private suspend fun runAutomaticTransfer() {
+    private suspend fun runAutomaticTransfer(signing: ApkSignRequest, expectedSha256: String?) {
         insertMsg("自动流转开始：加固 → 签名 → 多渠道")
         saveReinforcementConfig()
-        saveSignConfig()
         saveVasDollyConfig()
 
         insertMsg("[1/3] 开始 APK 加固")
@@ -554,11 +635,10 @@ class UiViewModel(
         }
 
         _signTargetApkPath.emit(reinforcedApkPath)
-        saveSignConfig()
         insertMsg("已传递到签名 APK：$reinforcedApkPath")
 
         insertMsg("[2/3] 开始 APK 签名及验证")
-        val signResult = apkSignerService.sign(buildApkSignRequest(), ::insertMsg)
+        val signResult = signAndRemember(signing.copy(signTargetApkPath = reinforcedApkPath), expectedSha256)
         currentCoroutineContext().ensureActive()
         val signedApkPath = signResult.outputApkPath
         if (!signResult.success || signedApkPath == null) {

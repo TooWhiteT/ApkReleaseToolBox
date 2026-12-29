@@ -27,6 +27,7 @@ class CommandRunner {
     fun run(
         command: List<String>,
         tag: String,
+        stdinLines: List<String> = emptyList(),
         onOutput: (String) -> Unit = {}
     ): CommandResult {
         val processBuilder = ProcessBuilder(command)
@@ -39,6 +40,14 @@ class CommandRunner {
         val process = processBuilder.start()
         activeProcess.set(process)
         return try {
+            if (stdinLines.isNotEmpty()) {
+                process.outputStream.bufferedWriter().use { writer ->
+                    stdinLines.forEach { line ->
+                        writer.write(line)
+                        writer.newLine()
+                    }
+                }
+            }
             val output = StringBuilder()
             process.inputStream.bufferedReader().use { reader ->
                 while (true) {
@@ -50,6 +59,7 @@ class CommandRunner {
             val exitCode = process.waitFor()
             CommandResult(exitCode = exitCode, output = output.toString())
         } finally {
+            if (process.isAlive) process.destroyForcibly()
             activeProcess.compareAndSet(process, null)
         }
     }

@@ -6,22 +6,117 @@ import bean.LogMessageBean
 import service.*
 import java.util.UUID
 import java.util.prefs.Preferences
+import kotlin.io.path.createTempDirectory
 import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class ToolboxTest {
-    // 仅使用独立的临时偏好节点，不加载或保存真实发布配置。
+    // 测试使用临时目录、独立的偏好节点和内存凭据，不读写真实发布配置。
+    private val folder = createTempDirectory("apk-toolbox-ui").toFile()
+    private val history = SignHistoryRepository(folder.resolve("history.json"), TestPasswordStore())
     private val prefs = Preferences.userRoot().node("apk-toolbox-test-${UUID.randomUUID()}")
     private val settings = TraySettingsRepository(prefs)
     private val runner = CommandRunner()
     private val model = UiViewModel(
-        ConfigRepository(), ReinforcementService(runner), ApkSignerService(runner),
-        VasDollyService(runner), runner, settings
+        ConfigRepository(folder.resolve("sign.json").path), ReinforcementService(runner), ApkSignerService(runner),
+        VasDollyService(runner), runner, settings, history
     )
 
     @AfterTest
     fun cleanup() {
         prefs.removeNode()
+        folder.deleteRecursively()
+    }
+
+    @Test
+    fun newestSelectionWinsAndSwitchingAliasesHidesThePassword() = runDesktopComposeUiTest(1000, 1000) {
+        val path = folder.resolve("shared.jks").apply { writeText("shared") }.path
+        val first = SignHistoryEntry(keyStoreSha256(path), path, "first")
+        val last = first.copy(alias = "last")
+        history.remember(first, SignPasswords("store", "one"))
+        history.remember(last, SignPasswords("store", "two"))
+        mount()
+        onNodeWithText("APK 签名").performClick()
+        waitUntil(timeoutMillis = 3000) { model.tabIndex.value == 1 }
+        runOnIdle {
+            model.selectKeyStore(path, first)
+            model.selectKeyStore(path)
+        }
+        waitUntil(timeoutMillis = 3000) { model.keyPassword.value == "two" }
+        onNodeWithContentDescription("显示密钥密码").performClick()
+        onNodeWithText("签名历史").performClick()
+        onNodeWithText("shared.jks · first").performClick()
+        waitUntil(timeoutMillis = 3000) { model.keyPassword.value == "one" }
+        onNodeWithContentDescription("显示密钥密码").assertExists()
+        assertEquals("first", model.keyAlias.value)
+        assertEquals(path, model.keyStrokeFilePath.value)
+    }
+
+    @Test
+    fun signingHistorySwitchesOnlyCredentialsAndRejectsAReplacedFile() = runDesktopComposeUiTest(960, 720) {
+        val first = folder.resolve("one.jks").apply { writeText("one") }
+        val second = folder.resolve("two.jks").apply { writeText("two") }
+        history.remember(SignHistoryEntry(keyStoreSha256(first.path), first.path, "alpha"), SignPasswords("s1", "k1"))
+        history.remember(SignHistoryEntry(keyStoreSha256(second.path), second.path, "beta"), SignPasswords("s2", "k2"))
+        model.upSignTargetApkPath("input.apk")
+        model.upSignShellPath("local-apksigner")
+        mount()
+        onNodeWithText("APK 签名").performClick()
+        waitUntil(timeoutMillis = 3000) { model.tabIndex.value == 1 }
+        onNodeWithText("V2").performClick()
+        onNodeWithText("签名历史").performClick()
+        onNodeWithText("one.jks · alpha").assertIsDisplayed().performClick()
+        waitUntil(timeoutMillis = 3000) { model.keyPassword.value == "k1" }
+        assertEquals(first.path, model.keyStrokeFilePath.value)
+        assertEquals("s1", model.strokePassword.value)
+        assertEquals("alpha", model.keyAlias.value)
+        onNodeWithContentDescription("显示密钥密码").performClick()
+        onNodeWithText("签名历史").performClick()
+        onNodeWithText("two.jks · beta").performClick()
+        waitUntil(timeoutMillis = 3000) { model.keyPassword.value == "k2" }
+        assertEquals(second.path, model.keyStrokeFilePath.value)
+        assertEquals("s2", model.strokePassword.value)
+        assertEquals("beta", model.keyAlias.value)
+        onNodeWithContentDescription("显示密钥密码").assertExists()
+        assertEquals("input.apk", model.signTargetApkPath.value)
+        assertEquals("local-apksigner", model.signShellPath.value)
+        onNodeWithText("V2").assertIsOn()
+        onNodeWithText("V4").assertIsOff()
+
+        first.writeText("replacement")
+        onNodeWithText("签名历史").performClick()
+        onNodeWithText("one.jks · alpha").performClick()
+        waitUntil(timeoutMillis = 3000) { model.logMsg.any { "已更换" in it.message } }
+        assertTrue(model.keyPassword.value.isEmpty() && model.strokePassword.value.isEmpty())
+        assertTrue(model.keyAlias.value.isEmpty())
+        assertFalse(model.checkSignInfo().first)
+    }
+
+    @Test
+    fun typedPathAndFilePickerRecoverMovedKeyStore() = runDesktopComposeUiTest(1000, 1000) {
+        val first = folder.resolve("sign.jks").apply { writeText("same contents") }
+        val entry = SignHistoryEntry(keyStoreSha256(first.path), first.path, "release")
+        history.remember(entry, SignPasswords("store", "private"))
+        val moved = folder.resolve("renamed.keystore")
+        assertTrue(first.renameTo(moved))
+        mount()
+        onNodeWithText("APK 签名").performClick()
+        waitUntil(timeoutMillis = 3000) { model.tabIndex.value == 1 }
+        onNodeWithText("签名历史").performClick()
+        onNodeWithText("sign.jks · release").performClick()
+        waitUntil(timeoutMillis = 3000) { model.logMsg.any { "不存在" in it.message } }
+        assertTrue(model.keyPassword.value.isEmpty())
+        onNodeWithContentDescription("密钥库文件 · KeyStore").performTextReplacement(moved.path)
+        waitUntil(timeoutMillis = 3000) { model.keyPassword.value == "private" }
+        assertEquals(moved.path, history.entries.value.single().path)
+        assertEquals("release", model.keyAlias.value)
+        assertEquals("store", model.strokePassword.value)
+        runOnIdle { model.selectKeyStore("") }
+        assertTrue(model.strokePassword.value.isEmpty() && model.keyAlias.value.isEmpty() && model.keyPassword.value.isEmpty())
+        runOnIdle { model.selectKeyStore(moved.path) }
+        waitUntil(timeoutMillis = 3000) { model.keyPassword.value == "private" }
+        onNodeWithText("签名历史").performClick()
+        onNodeWithText("renamed.keystore · release").assertIsDisplayed()
     }
 
     private fun ComposeUiTest.mount() {

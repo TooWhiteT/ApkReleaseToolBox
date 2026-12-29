@@ -1,14 +1,20 @@
 package components
 
 import UiViewModel
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -16,6 +22,7 @@ import bean.LogMessageBean
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import java.io.File
 
 @Composable
 internal fun ConfigurationPanel(
@@ -113,17 +120,23 @@ private fun SigningFields(model: UiViewModel, height: Dp) {
         model.upSignShellPath(it)
         model.insertMsg(LogMessageBean(message = "签名脚本路径: $it"))
     }
-    PathField("密钥库文件 · KeyStore", model.keyStrokeFilePath, model::upKeyStrokeFilePath, height, "key") {
-        model.upKeyStrokeFilePath(it)
-        model.insertMsg(LogMessageBean(message = "KeyStrokeFile路径: $it"))
-    }
+    val path by model.keyStrokeFilePath.collectAsState()
+    val alias by model.keyAlias.collectAsState()
+    Field("密钥库文件 · KeyStore", "key", path, model::upKeyStrokeFilePath, height,
+        placeholder = "选择或拖入文件", labelAction = { SignHistoryMenu(model) },
+        onFile = { model.selectKeyStore(it) })
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Field("密钥库密码", "lock", model.strokePassword.collectAsState().value, model::upStrokePassword,
-            height, Modifier.weight(1f), secret = true, placeholder = "密码")
-        Field("密钥别名", "key", model.keyAlias.collectAsState().value, model::upKeyAlias,
+        // 切换密钥库或别名时重新隐藏密码，别名输入框本身保留焦点。
+        key(path, alias) {
+            Field("密钥库密码", "lock", model.strokePassword.collectAsState().value, model::upStrokePassword,
+                height, Modifier.weight(1f), secret = true, placeholder = "密码")
+        }
+        Field("密钥别名", "key", alias, model::upKeyAlias,
             height, Modifier.weight(1f), placeholder = "Key Alias")
-        Field("密钥密码", "lock", model.keyPassword.collectAsState().value, model::upKeyPassword,
-            height, Modifier.weight(1f), secret = true, placeholder = "密码")
+        key(path, alias) {
+            Field("密钥密码", "lock", model.keyPassword.collectAsState().value, model::upKeyPassword,
+                height, Modifier.weight(1f), secret = true, placeholder = "密码")
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -135,6 +148,49 @@ private fun SigningFields(model: UiViewModel, height: Dp) {
             CheckTile("V2", model.signV2State.collectAsState().value, Modifier.weight(1f), onChange = model::upSignV2State)
             CheckTile("V3", model.signV3State.collectAsState().value, Modifier.weight(1f), onChange = model::upSignV3State)
             CheckTile("V4", model.signV4State.collectAsState().value, Modifier.weight(1f), onChange = model::upSignV4State)
+        }
+    }
+}
+
+@Composable
+private fun SignHistoryMenu(model: UiViewModel) {
+    var expanded by remember { mutableStateOf(false) }
+    val entries by model.signHistory.collectAsState()
+    val path by model.keyStrokeFilePath.collectAsState()
+    val alias by model.keyAlias.collectAsState()
+    Box {
+        Row(
+            Modifier.hand().clickable(role = Role.Button) { expanded = true }.height(22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(Icons.Outlined.History, null, Modifier.size(15.dp), Ink.blue)
+            Text("签名历史", color = Ink.blue, fontSize = 13.sp)
+            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(16.dp), Ink.blue)
+        }
+        DropdownMenu(
+            expanded, onDismissRequest = { expanded = false },
+            modifier = Modifier.width(328.dp).heightIn(max = 310.dp)
+        ) {
+            if (entries.isEmpty()) {
+                Text("签名验证成功后，密钥库会显示在这里", Modifier.padding(16.dp),
+                    color = Ink.muted, fontSize = 13.sp)
+            }
+            entries.forEach { entry ->
+                val selected = path == entry.path && alias == entry.alias
+                DropdownMenuItem(onClick = {
+                    expanded = false
+                    model.selectKeyStore(entry.path, entry)
+                }, modifier = Modifier.hand().height(58.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("${File(entry.path).name} · ${entry.alias}", fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium, color = if (selected) Ink.blue else Ink.title,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(entry.path, fontSize = 12.sp, color = Ink.muted,
+                            maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                    }
+                }
+            }
         }
     }
 }
@@ -170,7 +226,7 @@ private fun ChannelFields(model: UiViewModel, height: Dp) {
 
 private fun Stage.instructions() = when (this) {
     Stage.Protect -> "选择适用于当前系统的百度加固命令行脚本。\n\n在百度加固控制台的「帐户信息 → 个人中心」查看 AKey 和 SKey。\n\n加固文件保存在原 APK 所在目录，文件名会增加 _jiagu 后缀。"
-    Stage.Sign -> "选择 Android SDK 的 build-tools 目录中的 apksigner 和密钥库文件。\n\n填写密钥库密码、密钥别名和对应的密钥密码，至少选择一个签名版本。\n\n签名在副本上完成，随后自动验证。"
+    Stage.Sign -> "选择 Android SDK 的 build-tools 目录中的 apksigner 和密钥库文件。\n\n填写密钥库密码、密钥别名和对应的密钥密码，至少选择一个签名版本。签名在副本上完成，随后自动验证。\n\n验证成功后，可从「签名历史」切换密钥库和别名。文件改名或移动后，重新选择文件即可按内容匹配并回填密码。"
     Stage.Channels -> "选择基准 APK 和 VasDolly.jar。单渠道直接写回基准包，其他模式在基准包所在目录生成渠道包。\n\n快速模式会跳过强校验。批量生成可启用多线程。\n\n关闭自动传递后可选择本地基准包并查看或删除渠道、查看签名方式。"
 }
 

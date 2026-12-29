@@ -12,30 +12,35 @@ import java.io.File
  *
  * UI 层只关心配置对象，具体文件路径、文件创建和 JSON 编解码都封装在这里。
  */
-class ConfigRepository {
+class ConfigRepository(
+    private val signPath: String = Constant.signConfigFilePath,
+    private val reinforcementPath: String = Constant.reinforcementConfigFilePath,
+    private val vasDollyPath: String = Constant.vasDollyConfigFilePath
+) {
 
     fun loadReinforcementConfig(): ReinforcementConfigBean {
-        return Json.decodeFromString(readFile(Constant.reinforcementConfigFilePath))
+        return Json.decodeFromString(readFile(reinforcementPath))
     }
 
     fun loadSignConfig(): SignConfigBean {
-        return Json.decodeFromString(readFile(Constant.signConfigFilePath))
+        return Json.decodeFromString(readFile(signPath))
     }
 
     fun loadVasDollyConfig(): VasDollyConfigBean {
-        return Json.decodeFromString(readFile(Constant.vasDollyConfigFilePath))
+        return Json.decodeFromString(readFile(vasDollyPath))
     }
 
     fun saveReinforcementConfig(config: ReinforcementConfigBean) {
-        writeFile(Constant.reinforcementConfigFilePath, Json.encodeToString(config))
+        writeFile(reinforcementPath, Json.encodeToString(config))
     }
 
     fun saveSignConfig(config: SignConfigBean) {
-        writeFile(Constant.signConfigFilePath, Json.encodeToString(config))
+        // 密码字段只用于兼容旧配置，新记录由系统凭据库保存。
+        writeFile(signPath, Json.encodeToString(config.copy(strokePassword = null, keyPassword = null)))
     }
 
     fun saveVasDollyConfig(config: VasDollyConfigBean) {
-        writeFile(Constant.vasDollyConfigFilePath, Json.encodeToString(config))
+        writeFile(vasDollyPath, Json.encodeToString(config))
     }
 
     private fun readFile(filePath: String): String {
