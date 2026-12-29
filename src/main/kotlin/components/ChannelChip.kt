@@ -1,93 +1,44 @@
 package components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import bean.SelectOption
 
-// 单个选项组件
 @Composable
-fun SelectableChip(
-    option: SelectOption,
-    onSelectionChanged: (SelectOption) -> Unit,
-    modifier: Modifier = Modifier
+internal fun CheckTile(
+    title: String, checked: Boolean, modifier: Modifier = Modifier,
+    compact: Boolean = false, onChange: (Boolean) -> Unit
 ) {
-
-    val isSelected = remember { mutableStateOf(option.isSelected) }
-
-    val backgroundColor = if (isSelected.value) {
-        Color(0xFF1989FA)
-    } else {
-        Color.Transparent
-    }
-
-    val textColor = if (isSelected.value) {
-        Color.White
-    } else {
-        Color.Black
-    }
-
-    val borderColor = if (isSelected.value) {
-        Color.Transparent
-    } else {
-        Color(0xFF1989FA)
-    }
-
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(backgroundColor)
-            .border(
-                width = 2.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(20.dp)
-            )
-            .clickable {
-                isSelected.value = !isSelected.value
-                onSelectionChanged(option.copy(isSelected = isSelected.value))
-            }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier.height(if (compact) 34.dp else 38.dp).clip(shape)
+            .background(if (checked) Ink.soft else Color.White)
+            .border(1.dp, if (checked) Color(0xFFB1CCFF) else Ink.border, shape)
+            .hand().toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 9.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row (verticalAlignment = Alignment.CenterVertically) {
-            if (isSelected.value) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = "Localized description",
-                    modifier = Modifier.size(16.dp),
-                    tint = Color.White
-                )
-                Spacer(Modifier.width(8.dp))
-            } else {
-                null
-            }
-            Text(
-                text = option.text,
-                color = textColor,
-                fontSize = 14.sp,
-                fontWeight = if (isSelected.value) FontWeight.Bold else FontWeight.Normal,
-            )
+        val checkShape = RoundedCornerShape(4.dp)
+        Box(
+            Modifier.size(15.dp).background(if (checked) Ink.blue else Color.White, checkShape)
+                .border(1.dp, if (checked) Ink.blue else Color(0xFFBCCAE0), checkShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checked) Icon(Icons.Default.Check, null, Modifier.size(13.dp), Color.White)
         }
+        Text(title, color = if (checked) Ink.blue else Ink.text, fontSize = if (compact) 13.sp else 14.sp)
     }
 }

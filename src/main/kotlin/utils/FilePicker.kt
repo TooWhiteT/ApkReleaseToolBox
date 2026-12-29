@@ -3,6 +3,7 @@ package utils
 import androidx.compose.ui.awt.ComposeWindow
 import javax.swing.JFileChooser
 import java.awt.FileDialog
+import java.awt.Frame
 import java.io.File
 
 fun ComposeWindow.openDirPicker(currentDir: String?, selectPathCallback: (String) -> Unit) {
@@ -16,15 +17,16 @@ fun ComposeWindow.openDirPicker(currentDir: String?, selectPathCallback: (String
     }
 }
 
-fun ComposeWindow.openFilePicker(currentDir: String?, selectPathCallback: (String) -> Unit) {
-    val fileDialog = FileDialog(ComposeWindow())
-    currentDir?.also { dir ->
-        fileDialog.directory = dir
-    }
-    fileDialog.isVisible = true
-    val directory = fileDialog.directory
-    val file = fileDialog.file
-    if (directory != null && file != null) {
-        selectPathCallback("$directory$file")
+fun Frame?.openFilePicker(currentDir: String?, selectPathCallback: (String) -> Unit) {
+    val dialog = FileDialog(this, "选择文件", FileDialog.LOAD)
+    try {
+        currentDir?.takeIf { it.isNotBlank() }?.let {
+            val file = File(it)
+            dialog.directory = if (file.isDirectory) it else file.parent
+        }
+        dialog.isVisible = true
+        dialog.file?.let { selectPathCallback(File(dialog.directory, it).absolutePath) }
+    } finally {
+        dialog.dispose()
     }
 }
